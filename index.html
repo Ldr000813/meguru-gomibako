@@ -110,7 +110,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
       </div>
     </div>
   </div></div>
-  <p class="note">地図：地理院タイル／人流・リクエストはデモ用の仮データです</p>
+  <p class="note">地図：地理院タイル／道路データ：© OpenStreetMap contributors／人流・リクエストはデモ用の仮データです</p>
 </section>
 
 <style>
@@ -170,6 +170,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="roads.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -195,6 +196,38 @@ const P=[
 const BINS=[{ll:[35.00395,135.76930],n:{ja:'河原町駅 固定ゴミ箱',en:'Kawaramachi Sta. bin',zh:'河原町站 垃圾箱'}},{ll:[35.00350,135.77195],n:{ja:'祇園四条駅 固定ゴミ箱',en:'Gion-Shijo Sta. bin',zh:'祇园四条站 垃圾箱'}}];
 [...P,...BINS].forEach(p=>Object.assign(p,toW(p.ll)));
 const ME0=toW([35.00250,135.77520]), TR0=[toW([34.99580,135.76930]),toW([35.00620,135.77830])];
+
+/* --- 道路網（roads.js、OSM 由来）と経路探索。回収カーは道路上だけを一方通行を守って走る --- */
+if(typeof ROADS==='undefined')throw new Error('roads.js を読み込めませんでした。index.html と同じフォルダに roads.js があるか確認してください');
+const RN=[];for(let i=0;i<ROADS.n.length;i+=2)RN.push({x:ROADS.n[i],y:ROADS.n[i+1]});
+const OUT=RN.map(()=>[]); // OUT[a]: 頂点 a から出る有向辺 {from,to,pts,len}
+for(const [a,b,ow,m] of ROADS.e){
+  const pts=[RN[a]];for(let i=0;i<m.length;i+=2)pts.push({x:m[i],y:m[i+1]});pts.push(RN[b]);
+  let len=0;for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
+  OUT[a].push({from:a,to:b,pts,len});
+  if(!ow)OUT[b].push({from:b,to:a,pts:[...pts].reverse(),len});
+}
+const nearestNode=p=>{let b=0,bd=Infinity;RN.forEach((n,i)=>{const d=Math.hypot(n.x-p.x,n.y-p.y);if(d<bd){bd=d;b=i}});return b};
+function hpush(h,v){h.push(v);let i=h.length-1;while(i){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p}}
+function hpop(h){const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m}}return top}
+// ダイクストラ法: src から各頂点への道路距離 d と、最短経路で各頂点に入る辺 via
+function dijkstra(src){
+  const d=new Float64Array(RN.length).fill(Infinity),via=new Array(RN.length).fill(null),h=[[0,src]];d[src]=0;
+  while(h.length){const [du,u]=hpop(h);if(du>d[u])continue;for(const e of OUT[u]){const nd=du+e.len;if(nd<d[e.to]){d[e.to]=nd;via[e.to]=e;hpush(h,[nd,e.to])}}}
+  return {d,via};
+}
+const edgesTo=(via,goal)=>{const r=[];for(let v=goal;via[v];v=via[v].from)r.push(via[v]);return r.reverse()};
+const along=(pts,s)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(s<=l){const r=l?s/l:0;return {x:a.x+(b.x-a.x)*r,y:a.y+(b.y-a.y)*r}}s-=l}return {...pts[pts.length-1]}};
+// 停車ポケットは最寄りの道路の頂点に置き、ポケット間の道路距離と経路を前計算する
+P.forEach(p=>{p.nd=nearestNode(p);Object.assign(p,RN[p.nd])});
+const PDJ=P.map(p=>dijkstra(p.nd));
+const PD=(i,j)=>PDJ[i].d[P[j].nd];
+const PE=P.map((_,i)=>P.map((_,j)=>edgesTo(PDJ[i].via,P[j].nd)));
+const TRN=TR0.map(nearestNode);
+// 回収カー: 頂点 node にいるか、辺 seg の上を pos だけ進んだ位置にいる。q は目的地までの残りの辺
+const anchor=t=>t.seg?t.seg.to:t.node; // 経路はここから選び直す（走行中の Uターンはしない）
+const segLeft=t=>t.seg?t.seg.len-t.pos:0;
+const remain=t=>segLeft(t)+t.q.reduce((a,e)=>a+e.len,0); // 目的地までの残りの道路距離
 const RATE=[.5,.9,.25];
 const TC=['#d23f2a','#2b5ea8'];
 const TYC=['#e08a1e','#2f8fb8','#7a6a58'];
@@ -208,7 +241,7 @@ const TN={ja:['1号車','2号車'],en:['Truck 1','Truck 2'],zh:['1号车','2号�
 let S;
 function init(){
   S={simT:14*3600,req:[],rid:0,me:{...ME0},my:null,stamps:0,lang:S?S.lang:'ja',preset:S?S.preset:0,auto:S?S.auto:true,col:0,waits:[],logs:[],acc:0,aiAcc:0,ty:0,alerted:[false,false],
-    tr:TR0.map(p=>({...p,tg:null,route:[],st:'move',dw:0})),sc:P.map(()=>({r:0,f:0,s:0}))};
+    tr:TRN.map(nd=>({...RN[nd],node:nd,seg:null,pos:0,q:[],tg:null,route:[],st:'move',dw:0})),sc:P.map(()=>({r:0,f:0,s:0}))};
   P.forEach(p=>p.cool=0);
   for(let i=0;i<6;i++)gen();
   log('AI配車を開始しました（人流プリセット：'+PN[S.preset]+'）');
@@ -223,6 +256,7 @@ function mkMap(el,defs){
   const map=L.map(el,{minZoom:14,maxZoom:18,zoomSnap:.25,maxBounds:BOUNDS.pad(.2),maxBoundsViscosity:1});
   L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
   map.attributionControl.setPrefix(false);
+  map.attributionControl.addAttribution('道路 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
   const svg=document.createElementNS(NS,'svg');
   svg.setAttribute('viewBox',`0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);svg.setAttribute('preserveAspectRatio','none');
   svg.innerHTML=`${defs}<g></g>`;
@@ -265,7 +299,8 @@ function ai(){
   const taken=new Set(S.tr.filter(t=>t.st==='dwell').map(t=>t.tg));
   S.tr.forEach((t,k)=>{
     if(t.st==='dwell')return;
-    const val=i=>S.sc[i].s-man(t,P[i])/500;
+    const dj=dijkstra(anchor(t)),base=segLeft(t);
+    const val=i=>S.sc[i].s-(base+dj.d[P[i].nd])/500;
     const cand=P.map((_,i)=>i).filter(i=>!taken.has(i)).sort((a,b)=>val(b)-val(a));
     if(!cand.length)return;
     let best=cand[0];
@@ -274,22 +309,22 @@ function ai(){
       const c=S.req.filter(q=>dist(q,P[best])<150).length, f=P[best].f[S.preset];
       log(`${TN.ja[k]}：${t.tg==null?'出動 →':'目的地を変更 '+P[t.tg].n.ja+' →'} ${P[best].n.ja}（周辺リクエスト${c}件・人流予測${f>.7?'高':f>.4?'中':'低'}・スコア${S.sc[best].s.toFixed(1)}）`);
     }
-    t.tg=best;taken.add(best);
-    const rt=[best];let prev=P[best];
-    for(let j=0;j<2;j++){const n=P.map((_,i)=>i).filter(i=>!taken.has(i)&&!rt.includes(i)).sort((a,b)=>(S.sc[b].s-man(prev,P[b])/500)-(S.sc[a].s-man(prev,P[a])/500))[0];if(n==null)break;rt.push(n);prev=P[n]}
+    t.tg=best;taken.add(best);t.q=edgesTo(dj.via,P[best].nd);
+    const rt=[best];let prev=best;
+    for(let j=0;j<2;j++){const n=P.map((_,i)=>i).filter(i=>!taken.has(i)&&!rt.includes(i)).sort((a,b)=>(S.sc[b].s-PD(prev,b)/500)-(S.sc[a].s-PD(prev,a)/500))[0];if(n==null)break;rt.push(n);prev=n}
     t.route=rt;
   });
 }
 
 /* --- 進行 --- */
+// 経路の辺を順にたどって d だけ進む。目的地の頂点に着いたら true
 function step(t,d){
-  const g=P[t.tg];
-  while(d>0){
-    if(Math.abs(g.x-t.x)>.5){const s=Math.min(d,Math.abs(g.x-t.x));t.x+=Math.sign(g.x-t.x)*s;d-=s}
-    else if(Math.abs(g.y-t.y)>.5){t.x=g.x;const s=Math.min(d,Math.abs(g.y-t.y));t.y+=Math.sign(g.y-t.y)*s;d-=s}
-    else{t.x=g.x;t.y=g.y;return true}
+  for(;;){
+    if(!t.seg){if(!t.q.length)return t.node===P[t.tg].nd;t.seg=t.q.shift();t.pos=0}
+    t.pos+=d;
+    if(t.pos<t.seg.len){Object.assign(t,along(t.seg.pts,t.pos));return false}
+    d=t.pos-t.seg.len;t.node=t.seg.to;t.seg=null;Object.assign(t,RN[t.node]);
   }
-  return Math.abs(g.x-t.x)<=.5&&Math.abs(g.y-t.y)<=.5;
 }
 function tick(dt){
   S.simT+=dt*SIMX;
@@ -316,7 +351,7 @@ let ac,ht;
 function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.5)}catch(e){}}
 function alertFor(t,k){
   if(t.tg==null)return;
-  const l=LT(),m=Math.max(1,Math.round(man(t,P[t.tg])*M/250));
+  const l=LT(),m=Math.max(1,Math.round(remain(t)*M/250));
   const a=$('#alert');
   a.innerHTML=`${esc(l.near())}<small>${esc(TN[S.lang][k])}・${t.st==='dwell'?esc(l.stopS(pn(t.tg))):esc(l.nearS(m,pn(t.tg)))}</small>`;
   a.classList.remove('on');void a.offsetWidth;a.classList.add('on');
@@ -328,11 +363,18 @@ function alertFor(t,k){
 const at=(p,s)=>`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${s.toFixed(3)})"`;
 const truckSVG=(t,k,sz,s)=>`<g data-k="t${k}" ${at(t,s)} style="cursor:pointer">${t.st==='dwell'?`<circle r="${sz*1.6}" fill="${TC[k]}" opacity=".18"/>`:''}<rect x="${-sz}" y="${-sz*.66}" width="${sz*2}" height="${sz*1.32}" rx="5" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><text y="${sz*.3}" text-anchor="middle" fill="#fff" font-size="${sz*.9}" font-weight="900">${k+1}</text></g>`;
 const binSVG=(b,i,sz,s)=>`<g data-k="b${i}" ${at(b,s)} style="cursor:pointer"><rect x="${-sz/2}" y="${-sz/2}" width="${sz}" height="${sz}" rx="3" fill="var(--ink)" stroke="#fff" stroke-width="2"/><path d="M${-sz/4} ${-sz/5}h${sz/2}M${-sz/6} ${-sz/5}v${sz/2.4}M${sz/6} ${-sz/5}v${sz/2.4}" stroke="#fff" stroke-width="2"/></g>`;
-function path(t){const pts=[[t.x,t.y]];let c={x:t.x,y:t.y};for(const i of t.route){const p=P[i];pts.push([p.x,c.y],[p.x,p.y]);c=p}return pts.map(p=>p.map(v=>v.toFixed(0)).join(',')).join(' ')}
+// 予定ルートの折れ線: 現在地 → 走行中の辺の残り → 目的地までの辺 → 次以降のポケットへの辺
+function path(t){
+  const pts=[{x:t.x,y:t.y}];
+  if(t.seg){let s=0;for(let i=1;i<t.seg.pts.length;i++){const a=t.seg.pts[i-1],b=t.seg.pts[i];s+=Math.hypot(b.x-a.x,b.y-a.y);if(s>t.pos)pts.push(b)}}
+  const es=[...t.q];for(let j=1;j<t.route.length;j++)es.push(...PE[t.route[j-1]][t.route[j]]);
+  for(const e of es)pts.push(...e.pts.slice(1));
+  return pts.map(p=>p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
+}
 
 function drawU(){
   const l=LT(),s=upx(U.map)/1.4;let h='';
-  S.tr.forEach((t,k)=>{if(t.tg!=null){const p=P[t.tg],m=Math.max(1,Math.round(man(t,p)*M/250));
+  S.tr.forEach((t,k)=>{if(t.tg!=null){const p=P[t.tg],m=Math.max(1,Math.round(remain(t)*M/250));
     h+=`<g data-k="p${t.tg}" ${at(p,s)} style="cursor:pointer"><path d="M0 0 l-11 -26 h22 z" fill="${TC[k]}"/><circle cy="-30" r="14" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><rect x="16" y="-46" width="${t.st==='dwell'?66:76}" height="26" rx="6" fill="var(--card)" stroke="${TC[k]}"/><text x="22" y="-27" font-size="17" font-weight="700" fill="${TC[k]}">${t.st==='dwell'?'停車中':m+l.min}</text></g>`}});
   BINS.forEach((b,i)=>h+=binSVG(b,i,22,s));
   S.req.forEach(q=>{if(!q.my)h+=`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(4*s).toFixed(2)}" fill="${TYC[q.ty]}" opacity=".5"/>`});
@@ -343,7 +385,7 @@ function drawU(){
   U.g.innerHTML=h;
   const near=S.tr.some(t=>t.st==='dwell'&&dist(S.me,t)<ALERT);
   $('#dump').disabled=!(near&&S.my);
-  if(S.my){const k=nearestTo(S.my);if(k!=null){const t=S.tr[k];$('#ust').textContent=l.coming(TN[S.lang][k],Math.max(1,Math.round((man(t,P[t.tg])+man(P[t.tg],S.my))*M/250)))}}
+  if(S.my){const k=nearestTo(S.my);if(k!=null){const t=S.tr[k];$('#ust').textContent=l.coming(TN[S.lang][k],Math.max(1,Math.round((remain(t)+man(P[t.tg],S.my))*M/250)))}}
 }
 function nearestTo(q){let b=null,bd=1e9;S.tr.forEach((t,k)=>{if(t.tg==null)return;const d=dist(P[t.tg],q);if(d<bd){bd=d;b=k}});return b}
 
