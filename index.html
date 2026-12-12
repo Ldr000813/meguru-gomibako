@@ -1,402 +1,1538 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>めぐるゴミ箱</title>
-<meta name="claude:search" content="京都・東山エリアを舞台にした、移動式ゴミ箱（回収カー）のオンデマンド配車デモWebアプリ。観光客画面で『今ゴミを捨てたい』を登録すると、運営画面のAIがリクエストと人流予測から停車ポケットと巡回ルートを再計算し、回収カーが近づくと接近アラートが出る。和モダンな配色の地図アプリ風プロトタイプ。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ゴミバス京都｜移動式ゴミ回収バス 巡回シミュレーター</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f0e8,#14120f);--ink:light-dark(#1d1b18,#efe9de);--sub:light-dark(#6b645a,#a89f92);--card:light-dark(#fffdf8,#1e1b17);--line:light-dark(#ddd5c6,#38322a);--shu:#d23f2a;--ai:light-dark(#2b5ea8,#7fa8e6);--land:light-dark(#e8e1d2,#221f1a);--road:light-dark(#fffdf8,#3a342c);--river:light-dark(#a9cbdc,#28475a);--park:light-dark(#cfdcb8,#2a3424)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
-button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px}
-button:focus-visible{outline:3px solid var(--ai);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+:root{
+  --bg:#eef1ec; --ink:#18221c; --muted:#66736b; --line:#e1e6e1; --card:#fff;
+  --green:#1f8a4c; --green-d:#14653a; --amber:#e8a317; --red:#d9412b; --blue:#2563eb;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+button,select,input{font-family:inherit}
+#app{display:flex;height:100vh;min-width:1120px}
+
+/* ---------- 左：運行管理 ---------- */
+#left{flex:1;display:flex;flex-direction:column;min-width:0}
+#topbar{height:58px;flex:none;display:flex;align-items:center;gap:18px;padding:0 18px;background:#12261a;color:#fff}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:34px;height:34px;border-radius:0;background:var(--green);display:grid;place-items:center;flex:none}
+.bt{font-weight:700;font-size:15px;letter-spacing:.02em;white-space:nowrap}
+.bs{font-size:11px;opacity:.65;white-space:nowrap}
+.stats{display:flex;gap:6px;margin-left:auto}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:0;padding:4px 11px;display:flex;flex-direction:column;min-width:74px}
+.stat span{font-size:10px;opacity:.6}
+.stat b{font-size:15px;font-variant-numeric:tabular-nums}
+.tbtn{background:#fff;color:#12261a;border:0;border-radius:0;padding:9px 14px;font-weight:700;font-size:13px;cursor:pointer}
+.tbtn.paused{background:var(--amber)}
+#mapWrap{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+
+#panel{position:absolute;top:12px;left:12px;bottom:12px;width:300px;z-index:1000;background:rgba(255,255,255,.97);border-radius:0;box-shadow:0 8px 30px rgba(20,40,30,.16);overflow:auto;font-size:13px}
+.psec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.psec:last-child{border-bottom:0}
+.ph{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-bottom:10px}
+.primary{width:100%;background:var(--green);color:#fff;border:0;border-radius:0;padding:11px 12px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 0 var(--green-d)}
+.primary:hover{background:#23994f}
+.primary:active{transform:translateY(1px);box-shadow:none}
+.chk{display:flex;align-items:center;gap:6px;margin:10px 0 4px;font-size:12.5px}
+.chk select{font-size:12px;padding:2px 4px;border:1px solid var(--line);border-radius:0}
+.rg{margin-top:11px}
+.rl{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px}
+.rl span{font-size:12.5px}
+.rl b{font-size:13px;color:var(--green-d);font-variant-numeric:tabular-nums}
+.hint{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+input[type=range]{width:100%;accent-color:var(--green);margin:0}
+.brow{display:grid;grid-template-columns:12px 46px 1fr;gap:4px 8px;align-items:center;padding:7px 6px;border-radius:0;cursor:pointer}
+.brow:hover{background:#f2f5f1}
+.brow .dot{width:10px;height:10px;border-radius:50%}
+.brow b{font-size:12.5px}
+.brow .st{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .lb{grid-column:2/4;display:flex;align-items:center;gap:6px}
+.lbar{flex:1;height:5px;background:#e8ece7;border-radius:0;overflow:hidden}
+.lbar i{display:block;height:100%;border-radius:0}
+.lv{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;width:72px;text-align:right}
+.lg{display:grid;grid-template-columns:22px 1fr;gap:6px 8px;align-items:center;font-size:12px}
+.lg .sw{display:grid;place-items:center}
+.grad{height:10px;border-radius:0;background:linear-gradient(90deg,#fde68a,#fbbf24,#f97316,#dc2626)}
+
+#logBox{position:absolute;right:12px;bottom:24px;width:340px;max-height:210px;z-index:1000;background:rgba(18,38,26,.9);color:#e8f2ea;border-radius:0;font-size:11.5px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.lh{padding:8px 12px 6px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7;border-bottom:1px solid rgba(255,255,255,.08)}
+#log{overflow:auto;padding:4px 12px 8px}
+#log div{padding:3px 0;line-height:1.45;border-bottom:1px dashed rgba(255,255,255,.06)}
+#log time{opacity:.5;margin-right:6px;font-variant-numeric:tabular-nums}
+
+/* map markers */
+.busm{width:30px;height:30px;border-radius:50%;background:var(--c);border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:grid;place-items:center;position:relative}
+.busm span{position:absolute;right:-6px;top:-6px;background:#fff;color:var(--c);font-size:10px;font-weight:800;border-radius:0;min-width:16px;height:16px;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.3);border:1.5px solid var(--c)}
+.busm.big{width:36px;height:36px}
+.busm.col::after{content:"";position:absolute;inset:-7px;border-radius:50%;border:2px solid var(--c);animation:ring 1.2s ease-out infinite}
+@keyframes ring{from{transform:scale(.7);opacity:1}to{transform:scale(1.4);opacity:0}}
+.binm{width:20px;height:20px;border-radius:0;background:#fff;border:2px solid currentColor;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.binm.lv0{color:#1f8a4c}.binm.lv1{color:#e8a317}.binm.lv2{color:#d9412b}
+.binm.big{width:24px;height:24px;border-radius:0}
+.mem{width:22px;height:22px;position:relative}
+.mem .dotm{position:absolute;inset:3px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+.mem .pulse{position:absolute;inset:-10px;border-radius:50%;background:rgba(37,99,235,.25);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{from{transform:scale(.4);opacity:1}to{transform:scale(1.3);opacity:0}}
+.mel{position:absolute;left:50%;top:-24px;transform:translateX(-50%);background:var(--blue);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:0;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.rt{width:18px;height:18px;border-radius:50%;color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.depot{width:30px;height:30px;border-radius:0;background:#3b4a42;color:#fff;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.reqm{width:28px;height:28px;border-radius:50%;background:#f07c2a;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);display:grid;place-items:center}
+.spotlbl{background:rgba(255,255,255,.92);border:1px solid rgba(220,38,38,.35);color:#9b1c1c;font-size:11px;font-weight:700;padding:2px 7px;border-radius:0;white-space:nowrap;transform:translate(-50%,-185%);display:inline-block;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.stl{font-size:10px;color:#8a948d;white-space:nowrap;font-weight:600}
+
+/* ---------- 右：スマホ ---------- */
+#right{width:480px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(circle at 50% 30%,#dfe9e1,#c9d6cc);position:relative}
+#rightLbl{position:absolute;top:14px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;letter-spacing:.08em;color:#4f6156}
+#phone{width:390px;height:844px;flex:none;border-radius:58px;background:#0e100f;padding:12px;box-shadow:0 30px 70px rgba(10,30,20,.35),inset 0 0 0 2px #303532;position:relative;transform-origin:center}
+#phone.buzz{animation:buzz .5s linear}
+@keyframes buzz{0%,100%{translate:0}20%{translate:-3px 0}40%{translate:3px 0}60%{translate:-2px 0}80%{translate:2px 0}}
+#screen{width:100%;height:100%;border-radius:46px;overflow:hidden;background:#f5f7f4;position:relative;display:flex;flex-direction:column}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:118px;height:34px;border-radius:20px;background:#000;z-index:3000}
+.sbar{height:50px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0 34px;font-size:15px;font-weight:700;background:#fff}
+.sbar .ic{display:flex;gap:5px;align-items:center}
+.ahead{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;background:#fff;border-bottom:1px solid #eef0ed}
+.alogo{width:32px;height:32px;border-radius:0;background:var(--green);display:grid;place-items:center}
+.atitle{font-weight:800;font-size:17px}
+.atitle small{display:block;font-size:10px;font-weight:600;color:var(--muted);margin-top:-2px}
+.bell{margin-left:auto;width:38px;height:38px;border-radius:0;border:0;background:#f1f4f0;display:grid;place-items:center;position:relative;cursor:pointer}
+.badge{position:absolute;top:3px;right:3px;min-width:17px;height:17px;border-radius:0;background:var(--red);color:#fff;font-size:10px;font-weight:800;display:none;place-items:center;padding:0 4px;border:2px solid #fff}
+#pages{flex:1;position:relative;min-height:0}
+.page{position:absolute;inset:0;display:none}
+.page.on{display:block}
+#pmap{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.locchip{position:absolute;top:10px;left:10px;right:10px;z-index:1000;background:#fff;border-radius:0;padding:9px 12px;font-size:12.5px;box-shadow:0 3px 12px rgba(0,0,0,.12);display:flex;align-items:center;gap:8px}
+.locchip b{font-weight:700}
+.locchip .r{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
+.recenter{position:absolute;right:2px;top:-58px;z-index:1000;width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.18);display:grid;place-items:center;cursor:pointer}
+.sheet{position:absolute;left:10px;right:10px;bottom:10px;z-index:1000;background:#fff;border-radius:0;padding:8px 14px 14px;box-shadow:0 6px 24px rgba(0,0,0,.16)}
+.grab{width:38px;height:4px;border-radius:0;background:#dde2dc;margin:0 auto 8px}
+.srow{display:flex;align-items:center;gap:11px;padding:7px 0}
+.srow+.srow{border-top:1px solid #f0f2ef}
+.sic{width:40px;height:40px;border-radius:0;display:grid;place-items:center;flex:none}
+.sl{font-size:11px;color:var(--muted)}
+.sv{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr{margin-left:auto;text-align:right;flex:none}
+.sbig{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.appbar{height:6px;background:#edf0ec;border-radius:0;overflow:hidden;margin:2px 0 4px}
+.appbar i{display:block;height:100%;background:var(--green);border-radius:0;transition:width .3s}
+.reqbtn{width:100%;margin-top:8px;border:0;border-radius:0;padding:12px;font-size:14px;font-weight:800;color:#fff;background:#f07c2a;cursor:pointer}
+.reqbtn.on{background:#fff;color:#c2410c;border:2px solid #f3b78d}
+.tabbar{height:78px;flex:none;background:#fff;border-top:1px solid #eef0ed;display:flex;padding:6px 10px 22px}
+.tab{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;color:#9aa39d;cursor:pointer}
+.tab.on{color:var(--green)}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:#111;z-index:3000}
+.ptitle{font-size:22px;font-weight:800;padding:16px 18px 8px}
+.plist{position:absolute;top:54px;bottom:0;left:0;right:0;overflow:auto;padding:0 12px 12px}
+.ni{background:#fff;border-radius:0;padding:11px 13px;margin-bottom:8px;display:flex;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.ni .sic{width:34px;height:34px;border-radius:0}
+.ni b{font-size:13.5px;display:block}
+.ni p{margin:2px 0 0;font-size:12px;color:#4d5a52;line-height:1.5}
+.ni time{margin-left:auto;font-size:11px;color:var(--muted);flex:none}
+.empty{text-align:center;color:var(--muted);font-size:13px;margin-top:60px;line-height:1.8}
+.setc{background:#fff;border-radius:0;margin:0 12px 12px;overflow:hidden}
+.seti{display:flex;align-items:center;gap:10px;padding:13px 14px;font-size:14px}
+.seti+.seti{border-top:1px solid #f0f2ef}
+.seti small{display:block;font-size:11px;color:var(--muted)}
+.sw2{margin-left:auto;width:50px;height:30px;border-radius:0;background:#d5dad4;position:relative;cursor:pointer;flex:none;border:0;transition:.2s}
+.sw2::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.sw2.on{background:#34c759}
+.sw2.on::after{left:23px}
+.tbtn2{margin:0 12px;width:calc(100% - 24px);border:0;border-radius:0;padding:12px;background:#e4efe7;color:var(--green-d);font-weight:800;font-size:14px;cursor:pointer}
+#banner{position:absolute;top:56px;left:10px;right:10px;z-index:2500;background:rgba(250,251,250,.96);backdrop-filter:blur(10px);border-radius:0;padding:11px 13px;display:flex;gap:11px;box-shadow:0 10px 30px rgba(0,0,0,.22);transform:translateY(-220%);transition:transform .35s cubic-bezier(.2,.9,.3,1.2);cursor:pointer}
+#banner.show{transform:translateY(0)}
+#banner .bic{width:40px;height:40px;border-radius:0;background:var(--green);display:grid;place-items:center;flex:none}
+#banner .btop{display:flex;font-size:11px;color:var(--muted);font-weight:700}
+#banner .btop span{margin-left:auto;font-weight:500}
+#banner .btt{font-size:14px;font-weight:800;margin-top:1px}
+#banner .btx{font-size:12.5px;color:#3d4842;line-height:1.45}
+#keyHint{position:absolute;top:12px;left:calc(50% + 160px);transform:translateX(-50%);z-index:1000;background:rgba(255,255,255,.95);border-radius:0;padding:7px 12px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;display:flex;align-items:center;gap:4px}
+#keyHint kbd{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:0;background:#12261a;color:#fff;font-family:inherit;font-size:11px;font-weight:700;box-shadow:0 2px 0 #000}
+#keyHint kbd.on{background:var(--green)}
+.chk2{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;cursor:pointer}
+.chk2 input{width:16px;height:16px;accent-color:var(--green)}
+.atitle{min-width:0;white-space:nowrap;overflow:hidden}
+.ptpill{margin-left:auto;border:0;border-radius:0;background:#fff4e5;color:#b45309;font-weight:800;font-size:13px;padding:0 11px;height:34px;cursor:pointer;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.bell{margin-left:6px!important}
+.ptcard{background:linear-gradient(135deg,#1f8a4c,#0f5c31);color:#fff;border-radius:0;padding:16px 18px;margin-bottom:14px}
+.ptl{font-size:12px;opacity:.8}
+.ptv{font-size:38px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.ptv small{font-size:16px;margin-left:3px}
+.pts{font-size:11.5px;opacity:.85;margin-top:2px}
+.ptnext{font-size:12px;margin-top:10px;font-weight:700}
+.ptbar{height:7px;background:rgba(255,255,255,.25);border-radius:0;overflow:hidden;margin-top:5px}
+.ptbar i{display:block;height:100%;background:#fde68a;border-radius:0}
+.sect{font-size:13px;font-weight:800;margin:14px 4px 8px;display:flex}
+.sect span{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+.scard{background:#fffdf7;border:2px dashed #e7dcc4;border-radius:0;padding:12px}
+.sgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.slot{aspect-ratio:1;border-radius:50%;border:2px dashed #d9cfb8;display:grid;place-items:center;color:#c9bfa6;font-weight:800;font-size:14px}
+.slot.on{border:3px double var(--c);color:var(--c);background:#fff;animation:slotIn .4s ease-out}
+@keyframes slotIn{from{transform:scale(1.8);opacity:0}}
+.slot .stp{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.slot .stp b{font-size:9.5px}
+.slot .stp small{font-size:8px;opacity:.8}
+.snote{font-size:11px;color:#8a7d5f;text-align:center;margin-top:9px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;font-weight:700;padding:5px 10px;border-radius:0;background:#eceeeb;color:#a3aaa5}
+.chip.on{background:var(--c);color:#fff}
+.rw{display:flex;align-items:center;gap:10px;background:#fff;border-radius:0;padding:10px 12px;margin-bottom:7px}
+.rw.done{opacity:.75}
+.rwi{width:38px;height:38px;border-radius:0;background:#fff4e5;display:grid;place-items:center;font-size:20px;flex:none}
+.rwb{flex:1;min-width:0}
+.rwb b{display:block;font-size:13px}
+.rwb small{font-size:11.5px;color:var(--muted)}
+.rwbtn{border:0;border-radius:0;background:#f07c2a;color:#fff;font-weight:800;font-size:12.5px;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.rwneed{font-size:11.5px;color:var(--muted);font-weight:700;white-space:nowrap}
+.howto{font-size:11.5px;color:var(--muted);line-height:1.6;background:#fff;border-radius:0;padding:11px 13px;margin-top:12px}
+#stampPop{position:absolute;inset:0;z-index:2800;display:none;place-items:center;background:rgba(10,25,15,.3);cursor:pointer}
+#stampPop.show{display:grid}
+.spring{width:196px;height:196px;border-radius:50%;border:7px solid var(--c);outline:2px solid var(--c);outline-offset:-17px;color:var(--c);background:rgba(255,255,255,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;animation:stampIn .45s cubic-bezier(.2,1.5,.4,1) both;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+@keyframes stampIn{from{transform:scale(2.8);opacity:0}to{transform:scale(1);opacity:1}}
+.sptop{font-size:12px;font-weight:900;letter-spacing:.12em}
+.spnum{font-size:24px;font-weight:900;line-height:1.1}
+.sppt{font-size:15px;font-weight:800;color:#b45309}
+.spsub{font-size:10px;color:#6b7280;font-weight:700;max-width:130px;text-align:center;line-height:1.3}
+
+#zoomBtns{position:absolute;top:12px;right:12px;z-index:1000;display:flex;flex-direction:column;background:#fff;border-radius:0;box-shadow:0 4px 14px rgba(0,0,0,.14);overflow:hidden}
+#zoomBtns button{width:36px;height:34px;border:0;background:#fff;font-size:18px;font-weight:700;color:#12261a;cursor:pointer}
+#zoomBtns button+button{border-top:1px solid var(--line)}
+#zoomBtns button:hover{background:#f2f5f1}
+#zoomBtns #zfit{font-size:11px}
+#tip{position:absolute;z-index:1100;display:none;pointer-events:none;background:#fff;border-radius:0;padding:7px 10px;font-size:12px;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,.18);max-width:260px}
+#mapNote{position:absolute;left:330px;bottom:8px;z-index:900;font-size:10.5px;color:#6f7a73;background:rgba(255,255,255,.8);padding:3px 8px;border-radius:0}
+.locchip small{display:block;font-size:10.5px;color:var(--muted);margin-top:1px}
+#stampBtn{position:absolute;left:14px;right:14px;top:166px;z-index:2400;border:0;border-radius:0;padding:11px 14px;background:var(--c,#f07c2a);color:#fff;display:none;align-items:center;gap:12px;cursor:pointer;text-align:left;box-shadow:0 10px 26px rgba(0,0,0,.28);animation:sbIn .4s cubic-bezier(.2,1.5,.4,1),sbPulse 1.6s ease-in-out .4s infinite}
+#stampBtn.show{display:flex}
+#stampBtn .sbic{width:42px;height:42px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none;color:var(--c,#f07c2a)}
+#stampBtn b{display:block;font-size:15px;font-weight:900}
+#stampBtn small{display:block;font-size:11.5px;opacity:.92;margin-top:1px}
+#stampBtn .go{margin-left:auto;background:rgba(255,255,255,.22);border-radius:0;padding:7px 10px;font-weight:900;font-size:13px;white-space:nowrap}
+@keyframes sbIn{from{transform:translateY(-20px) scale(.9);opacity:0}}
+@keyframes sbPulse{0%,100%{box-shadow:0 10px 26px rgba(0,0,0,.28),0 0 0 0 rgba(255,255,255,.0)}50%{box-shadow:0 10px 26px rgba(0,0,0,.28),0 0 0 6px rgba(255,255,255,.55)}}
+.phead{position:sticky;top:0;z-index:2;background:#fff;display:flex;align-items:center;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line);font-weight:800;font-size:13px}
+.phead span{display:flex;align-items:center;gap:8px}
+.xbtn{margin-left:auto;width:30px;height:30px;border:0;background:transparent;color:inherit;font-size:15px;cursor:pointer;display:grid;place-items:center}
+.xbtn:hover{background:rgba(0,0,0,.07)}
+.lh{display:flex;align-items:center;padding:4px 6px 4px 12px!important}
+.lh .xbtn{width:26px;height:26px;font-size:13px}
+.lh .xbtn:hover{background:rgba(255,255,255,.12)}
+.hbtn{position:absolute;z-index:1000;display:none;align-items:center;gap:8px;border:0;background:#12261a;color:#fff;font-weight:800;font-size:13px;padding:10px 14px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.hbtn:hover{background:#1f3a2a}
+#panelOpen{top:12px;left:12px}
+#logOpen{right:12px;bottom:24px}
+#mapWrap.noPanel #panel{display:none}
+#mapWrap.noPanel #panelOpen{display:flex}
+#mapWrap.noPanel #keyHint{left:50%}
+#mapWrap.noPanel #mapNote{left:12px}
+#mapWrap.noLog #logBox{display:none}
+#mapWrap.noLog #logOpen{display:flex}
+.stoprow{display:flex;align-items:center;gap:10px;padding:6px 0}
+.stoprow+.stoprow{border-top:1px solid #f0f2ef}
+.sno{width:30px;height:30px;color:#fff;font-weight:900;font-size:13px;display:grid;place-items:center;flex:none}
+.stag{display:inline-block;font-size:10px;font-weight:800;color:#fff;padding:1px 5px;margin-right:5px;vertical-align:1px}
+.stag.now{background:#1f8a4c}.stag.plan{background:#e08a00}
+.sbig2{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.slh{display:flex;align-items:center;gap:6px;margin:0 0 2px}
+.slh .sl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stopSec.hidden{display:none}
+#stopSec.hidden + .srow{border-top:0}
+#stopShow{position:absolute;left:2px;top:-58px;height:44px;padding:0 14px;border:0;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.18);display:none;align-items:center;gap:7px;font-weight:800;font-size:13px;color:#12261a;cursor:pointer}
+.sheet.stopHidden #stopShow{display:flex}
+.sheet.stopHidden .srow{display:none}   /* 非表示のときは固定式ゴミ箱の欄も消す */
+.sheet.stopHidden .reqbtn{margin-top:0}
+.minbtn{border:1px solid #d9ded8;background:#f4f6f3;color:#3d4842;font-size:11px;font-weight:800;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.minbtn:hover{background:#e9ede8}
+.grab{cursor:pointer}
 </style>
 </head>
 <body>
+<div id="app">
+  <section id="left">
+    <header id="topbar">
+      <div class="brand">
+        <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="#fff"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="#1f8a4c"/><circle cx="8" cy="14.6" r="1.3" fill="#1f8a4c"/><circle cx="16" cy="14.6" r="1.3" fill="#1f8a4c"/><rect x="6" y="18" width="3" height="3" rx="1" fill="#fff"/><rect x="15" y="18" width="3" height="3" rx="1" fill="#fff"/></svg></div>
+        <div><div class="bt">ゴミバス京都 運行管理</div><div class="bs">移動式ゴミ回収バス 巡回シミュレーション</div></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>時刻</span><b id="stTime">10:00</b></div>
+        <div class="stat"><span>人（サンプル）</span><b id="stPeople">0</b></div>
+        <div class="stat"><span>アプリ利用者</span><b id="stApp">0</b></div>
+        <div class="stat"><span>稼働バス</span><b id="stBus">0</b></div>
+        <div class="stat"><span>累計回収量</span><b id="stKg">0 kg</b></div>
+        <div class="stat"><span>利用者ポイント</span><b id="stPt">0 pt</b></div>
+      </div>
+      <button id="pauseBtn" class="tbtn">一時停止</button>
+    </header>
+    <div id="mapWrap">
+      <canvas id="map"></canvas>
+      <div id="keyHint"><kbd data-k="w">W</kbd><kbd data-k="a">A</kbd><kbd data-k="s">S</kbd><kbd data-k="d">D</kbd>&nbsp;で「あなた」が道路に沿って移動（Shiftで速く・ドラッグも可）</div>
+      <div id="zoomBtns"><button id="zin" title="拡大">+</button><button id="zout" title="縮小">−</button><button id="zfit" title="全体表示">全体</button></div>
+      <div id="tip"></div>
+      <div id="mapNote">地図：京都市中心部の主要な通り・川・山・公園を簡略化して再現（実際の形状とは異なります）</div>
+      <button class="hbtn" id="panelOpen" title="パラメータを開く"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M3 6h18v2.2H3zM3 11h18v2.2H3zM3 16h18v2.2H3z" fill="currentColor"/></svg>パラメータ</button>
+      <aside id="panel">
+        <div class="phead"><span><svg width="16" height="16" viewBox="0 0 24 24"><path d="M3 6h18v2.2H3zM3 11h18v2.2H3zM3 16h18v2.2H3z" fill="currentColor"/></svg>パラメータ</span><button class="xbtn" id="panelClose" title="閉じる">✕</button></div>
+        <div class="psec">
+          <div class="ph">人の分布（リアルタイムデータの代わり）</div>
+          <button id="randBtn" class="primary">人の集中をランダム更新</button>
+          <label class="chk"><input type="checkbox" id="autoChk"> 自動更新
+            <select id="autoSel"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option></select>ごと</label>
+          <div class="rg"><div class="rl"><span>混雑エリアの数</span><b id="hotCountV"></b></div><input type="range" id="hotCount" min="1" max="10" value="5"></div>
+          <div class="rg"><div class="rl"><span>1エリアあたりの人数</span><b id="peoplePerV"></b></div><input type="range" id="peoplePer" min="20" max="150" step="10" value="70"></div>
+          <div class="rg"><div class="rl"><span>アプリ利用率</span><b id="appRateV"></b></div><input type="range" id="appRate" min="0" max="60" step="5" value="20"></div>
+        </div>
+        <div class="psec">
+          <div class="ph">回収バス</div>
+          <div class="hint" style="margin:-4px 0 8px">走り出したバスは、いまの目的地に着くまで行き先を変えません（人の分布が変わっても、その先の予定だけ組み直します）。</div>
+          <div class="rg" style="margin-top:0"><div class="rl"><span>バスの台数</span><b id="busCountV"></b></div><input type="range" id="busCount" min="1" max="10" value="4"></div>
+          <div class="rg"><div class="rl"><span>シミュレーション速度</span><b id="speedV"></b></div><input type="range" id="speed" min="1" max="60" value="20"></div>
+          <div class="rg"><div class="rl"><span>バスの積載量</span><b id="capacityV"></b></div><input type="range" id="capacity" min="100" max="600" step="50" value="300"></div>
+          <div class="rg"><div class="rl"><span>1地点での停車時間</span><b id="stopTimeV"></b></div><input type="range" id="stopTime" min="0.5" max="120" step="0.5" value="2">
+            <div class="hint">シミュレーション内の時間です（最大2時間。速度×20なら2分＝実時間約6秒）。停車中だけゴミを捨てられ、スタンプも押せます。</div></div>
+          <div class="rg"><div class="rl"><span>固定式ゴミ箱の数</span><b id="binCountV"></b></div><input type="range" id="binCount" min="0" max="30" value="20"></div>
+          <div class="rg"><div class="rl"><span>アプリ利用者の重み</span><b id="appWeightV"></b></div><input type="range" id="appWeight" min="0" max="10" value="3">
+            <div class="hint">エリアの優先度 = 人数 + 重み × アプリ利用者数。<br>値を上げるほど、アプリ利用者が多い場所へ向かいやすくなります。</div></div>
+        </div>
+        <div class="psec">
+          <div class="ph">利用者・アプリ</div>
+          <div class="rg" style="margin-top:0"><div class="rl"><span>停車中バスの通知距離</span><b id="notifyRV"></b></div><input type="range" id="notifyR" min="100" max="1000" step="50" value="400"></div>
+          <div class="rg"><div class="rl"><span>WASDの移動速度</span><b id="moveSpeedV"></b></div><input type="range" id="moveSpeed" min="50" max="800" step="50" value="250"></div>
+          <div class="rg"><div class="rl"><span>スタンプ獲得距離</span><b id="stampRV"></b></div><input type="range" id="stampR" min="30" max="400" step="10" value="120"></div>
+          <div class="rg"><div class="rl"><span>同じバスの再獲得間隔</span><b id="stampCdV"></b></div><input type="range" id="stampCd" min="5" max="120" step="5" value="30"></div>
+          <label class="chk2"><input type="checkbox" id="reqChk" checked> 回収リクエスト機能を使う（アプリにボタンを表示）</label>
+        </div>
+        <div class="psec">
+          <div class="ph">バス一覧（クリックで移動）</div>
+          <div id="busList"></div>
+        </div>
+        <div class="psec">
+          <div class="ph">凡例</div>
+          <div class="lg">
+            <div class="sw"><div class="grad" style="width:20px"></div></div><div>混雑度（人の集中）</div>
+            <div class="sw"><svg width="10" height="10"><rect x="3" y="3" width="4" height="4" fill="#5b6770" opacity=".7"/></svg></div><div>人（一般）</div>
+            <div class="sw"><svg width="10" height="10"><circle cx="5" cy="5" r="3.6" fill="#16a34a" stroke="#fff"/></svg></div><div>人（アプリ利用者）</div>
+            <div class="sw"><div class="busm" style="--c:#1f8a4c;width:20px;height:20px;border-width:2px"></div></div><div>回収バス（移動式ゴミ箱）と予定ルート</div>
+            <div class="sw"><div class="rt" style="background:#1f8a4c;width:16px;height:16px;font-size:9px">1</div></div><div>巡回予定の地点（順番）</div>
+            <div class="sw"><div class="binm lv0" style="width:16px;height:16px;border-width:1.5px"></div></div><div>固定式ゴミ箱（緑→黄→赤で満杯）</div>
+            <div class="sw"><div class="mem" style="transform:scale(.7)"><div class="dotm"></div></div></div><div>あなた（アプリ保持者）</div>
+            <div class="sw"><div class="reqm" style="width:16px;height:16px;border-width:2px"></div></div><div>回収リクエスト</div>
+            <div class="sw"><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="none" stroke="#2563eb" stroke-dasharray="3 3"/></svg></div><div>通知範囲</div>
+            <div class="sw"><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="rgba(240,124,42,.15)" stroke="#f07c2a" stroke-width="2"/></svg></div><div>スタンプ獲得範囲</div>
+          </div>
+        </div>
+      </aside>
+      <button class="hbtn" id="logOpen" title="運行ログを開く"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M3 6h18v2.2H3zM3 11h18v2.2H3zM3 16h18v2.2H3z" fill="currentColor"/></svg>運行ログ</button>
+      <div id="logBox"><div class="lh"><span>運行ログ</span><button class="xbtn" id="logClose" title="閉じる">✕</button></div><div id="log"></div></div>
+    </div>
+  </section>
+  <section id="right">
+    <div id="rightLbl">利用者アプリ画面</div>
+    <div id="phone">
+      <div id="screen">
+        <div class="island"></div>
+        <div class="sbar"><span id="pClock">10:00</span>
+          <span class="ic">
+            <svg width="17" height="11" viewBox="0 0 17 11"><rect x="0" y="7" width="3" height="4" rx="1" fill="#111"/><rect x="4.5" y="5" width="3" height="6" rx="1" fill="#111"/><rect x="9" y="2.5" width="3" height="8.5" rx="1" fill="#111"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#111"/></svg>
+            <svg width="15" height="11" viewBox="0 0 15 11"><path d="M7.5 2.2c2.2 0 4.2.9 5.6 2.3l1.1-1.1A9.4 9.4 0 0 0 7.5.6 9.4 9.4 0 0 0 .8 3.4l1.1 1.1a7.9 7.9 0 0 1 5.6-2.3zm0 3.2c1.3 0 2.5.5 3.4 1.4l1.1-1.1a6.3 6.3 0 0 0-9 0L4.1 6.8c.9-.9 2.1-1.4 3.4-1.4zm0 3.1c-.5 0-.9.2-1.2.5l1.2 1.2 1.2-1.2c-.3-.3-.7-.5-1.2-.5z" fill="#111"/></svg>
+            <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="#111" opacity=".4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="#111"/><rect x="23.5" y="4" width="1.8" height="4" rx=".9" fill="#111" opacity=".4"/></svg>
+          </span></div>
+        <div class="ahead">
+          <div class="alogo"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="#fff"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="#1f8a4c"/><circle cx="8" cy="14.6" r="1.3" fill="#1f8a4c"/><circle cx="16" cy="14.6" r="1.3" fill="#1f8a4c"/><rect x="6" y="18" width="3" height="3" rx="1" fill="#fff"/><rect x="15" y="18" width="3" height="3" rx="1" fill="#fff"/></svg></div>
+          <div class="atitle">ゴミバス京都</div>
+          <button class="ptpill" id="ptPill">★ <span id="ptPillV">0</span>pt</button>
+          <button class="bell" id="bellBtn" aria-label="通知"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-1.8H9.6A2.5 2.5 0 0 0 12 22zm7-5.5-1.6-1.8V10a5.4 5.4 0 0 0-4.2-5.3V4a1.2 1.2 0 0 0-2.4 0v.7A5.4 5.4 0 0 0 6.6 10v4.7L5 16.5v1h14z" fill="#2c3a31"/></svg><span class="badge" id="badge">0</span></button>
+        </div>
 
-<style>
-header{background:var(--shu);color:#fff}
-.hd{max-width:1240px;margin:auto;padding:18px 20px 16px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
-header h1{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.05;font-weight:900}
-header p{margin:6px 0 0;font-size:15px;opacity:.92}
-.clock{font-size:15px;text-align:right}
-.clock b{display:block;font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
-.tabs{display:none;max-width:1240px;margin:auto;padding:0 20px;gap:6px}
-.tabs button{background:transparent;color:#fff;border-radius:10px 10px 0 0;padding:0 18px;font-weight:700;opacity:.75}
-.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
-@media(max-width:899px){.tabs{display:flex}}
-</style>
-<header>
-  <div class="hd">
-    <div>
-      <h1>めぐるゴミ箱</h1>
-      <p>AI需要予測 × オンデマンド移動式ゴミ箱 — 京都・東山エリアのデモ</p>
-    </div>
-    <div class="clock">シミュレーション時刻<b id="clk">14:00</b></div>
-  </div>
-  <div class="tabs" role="tablist">
-    <button role="tab" id="tb-u" aria-selected="true">観光客アプリ</button>
-    <button role="tab" id="tb-o" aria-selected="false">運営・AI画面</button>
-  </div>
-</header>
+        <div id="pages">
+          <div class="page on" id="pg-map">
+            <canvas id="pmap"></canvas>
+            <div class="locchip"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" fill="#2563eb"/></svg>
+              <div style="min-width:0">現在地：<b id="locName">—</b><small id="locRoad"></small></div><div class="r" id="locR">通知範囲 400m</div></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <button class="recenter" id="recenter" aria-label="現在地に戻る"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="#2563eb"/><circle cx="12" cy="12" r="8" fill="none" stroke="#2563eb" stroke-width="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="#2563eb" stroke-width="2"/></svg></button>
+              <button id="stopShow" title="停車場所と固定式ゴミ箱を表示"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" fill="#1f8a4c"/><rect x="6" y="5.5" width="12" height="5" fill="#fff"/><rect x="6" y="18" width="3" height="3" fill="#1f8a4c"/><rect x="15" y="18" width="3" height="3" fill="#1f8a4c"/></svg>停車場所・ゴミ箱</button>
+              <div id="stopSec">
+                <div class="slh"><span class="sl" id="stopTitle">近くでバスが止まる場所（停車中・停車予定）</span>
+                  <button class="minbtn" id="stopMin">最小化 ▼</button><button class="minbtn" id="stopHide">非表示 ✕</button></div>
+                <div id="stopList"></div>
+              </div>
+              <div class="srow">
+                <div class="sic" style="background:#f1f4f0"><svg width="20" height="20" viewBox="0 0 24 24" id="sBinSvg" style="color:#1f8a4c"><path d="M5 7h14l-1.2 13a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z" fill="currentColor"/><rect x="3.5" y="4" width="17" height="2.4" rx="1.2" fill="currentColor"/><rect x="9.5" y="2" width="5" height="2.5" rx="1" fill="currentColor"/></svg></div>
+                <div style="min-width:0;flex:1">
+                  <div class="sl">いちばん近い固定式ゴミ箱</div>
+                  <div class="sv" id="sBinName">—</div>
+                  <div class="ss" id="sBinFill">—</div>
+                </div>
+                <div class="sr"><div class="sbig" id="sBinDist">—</div><div class="ss" id="sBinWalk">—</div></div>
+              </div>
+              <button class="reqbtn" id="reqBtn">この場所に回収バスをリクエスト</button>
+            </div>
+          </div>
 
-<style>
-main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}
-@media(max-width:899px){main{grid-template-columns:minmax(0,1fr);padding:14px}main[data-v=u] #ops,main[data-v=o] #usr{display:none}}
-.lbl{font-size:14px;color:var(--sub);margin:0 0 8px}
-.phone{background:#111;border-radius:34px;padding:10px;box-shadow:0 18px 40px rgb(0 0 0/.18);max-width:400px;margin:auto}
-.scr{background:var(--card);border-radius:26px;overflow:hidden;position:relative}
-.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px}
-.bar strong{font-size:17px}
-.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px}
-.seg button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border-radius:8px}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.mapw{position:relative;overflow:hidden}
-#umap{display:block;width:100%;aspect-ratio:560/640;background:var(--land);touch-action:manipulation}
-.alert{position:absolute;left:10px;right:10px;top:10px;background:var(--shu);color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;font-size:15px;line-height:1.4;box-shadow:0 8px 24px rgb(0 0 0/.25);transform:translateY(-140%);transition:transform .35s}
-.alert.on{transform:none;animation:shake .5s 2}
-.alert small{display:block;font-weight:500;opacity:.9;margin-top:2px}
-@keyframes shake{25%{translate:-4px}75%{translate:4px}}
-.info{position:absolute;left:10px;right:10px;bottom:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;display:none}
-.info.on{display:block}
-.hint{position:absolute;left:10px;bottom:10px;font-size:13px;background:rgb(0 0 0/.55);color:#fff;padding:3px 8px;border-radius:6px}
-.sheet{padding:14px 16px 18px;display:grid;gap:12px}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
-.chips button{min-height:38px;padding:0 12px;font-size:14px;background:var(--bg);border:1px solid var(--line)}
-.chips button[aria-pressed=true]{border-color:var(--shu);color:var(--shu);font-weight:700}
-.big{background:var(--shu);color:#fff;font-weight:900;font-size:20px;min-height:58px;border-radius:14px}
-.big:active{transform:scale(.98)}
-.st{font-size:14px;color:var(--sub);min-height:22px}
-.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
-.stamps{display:flex;gap:5px}
-.stamps i{width:22px;height:22px;border-radius:50%;border:2px solid var(--shu);display:block}
-.stamps i.f{background:var(--shu)}
-.dump{background:var(--ink);color:var(--bg);font-weight:700;padding:0 14px;font-size:15px}
-.dump:disabled{opacity:.3;cursor:default}
-.note{font-size:13px;color:var(--sub);margin:10px 0 0;text-align:center}
-</style>
-<main id="main" data-v="u">
-<section id="usr">
-  <p class="lbl">観光客アプリ（QRから開くPWAを想定）</p>
-  <div class="phone"><div class="scr">
-    <div class="bar"><strong id="u-title">ゴミ箱マップ</strong>
-      <div class="seg" id="lang"><button data-l="ja" aria-pressed="true">日本語</button><button data-l="en" aria-pressed="false">EN</button><button data-l="zh" aria-pressed="false">中文</button></div>
-    </div>
-    <div class="mapw">
-      <svg id="umap" viewBox="0 0 560 640" aria-label="ゴミ箱マップ"></svg>
-      <div class="alert" id="alert" role="alert"></div>
-      <div class="hint" id="hint"></div>
-      <div class="info" id="info"></div>
-    </div>
-    <div class="sheet">
-      <div class="chips" id="types"></div>
-      <button class="big" id="want">今ゴミを捨てたい</button>
-      <div class="st" id="ust"></div>
-      <div class="row">
-        <div><div class="st" id="stl" style="min-height:0">スタンプ</div><div class="stamps" id="stamps"></div></div>
-        <button class="dump" id="dump" disabled>ここで捨てた</button>
+          <div class="page" id="pg-stamp">
+            <div class="ptitle">スタンプラリー</div>
+            <div class="plist" id="stampBody"></div>
+          </div>
+
+          <div class="page" id="pg-notif">
+            <div class="ptitle">通知</div>
+            <div class="plist" id="nList"><div class="empty">まだ通知はありません。<br>近くに回収バスが停車するとお知らせします。</div></div>
+          </div>
+
+          <div class="page" id="pg-set">
+            <div class="ptitle">設定</div>
+            <div class="plist">
+              <div class="setc">
+                <div class="seti"><div>停車中バスの通知<small>近くに停車中の回収バスがいるとポップアップで通知</small></div><button class="sw2 on" id="swNotif"></button></div>
+                <div class="seti"><div>通知音<small>通知のときに音を鳴らす</small></div><button class="sw2 on" id="swSound"></button></div>
+                <div class="seti"><div>位置情報を共有<small>巡回ルートの優先度に反映されます</small></div><button class="sw2 on" id="swShare"></button></div>
+              </div>
+              <div class="setc" style="padding:13px 14px">
+                <div class="rl"><span style="font-size:14px">通知する距離</span><b id="appNotifyRV">400m</b></div>
+                <input type="range" id="appNotifyR" min="100" max="1000" step="50" value="400">
+              </div>
+              <button class="tbtn2" id="testBtn">テスト通知を送る</button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="tabbar">
+          <button class="tab on" data-tab="map"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zm0 2.2 6 2v11.6l-6-2z" fill="currentColor"/></svg>マップ</button>
+          <button class="tab" data-tab="stamp"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="currentColor"/></svg>スタンプ</button>
+          <button class="tab" data-tab="notif"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-1.8H9.6A2.5 2.5 0 0 0 12 22zm7-5.5-1.6-1.8V10a5.4 5.4 0 0 0-4.2-5.3V4a1.2 1.2 0 0 0-2.4 0v.7A5.4 5.4 0 0 0 6.6 10v4.7L5 16.5v1h14z" fill="currentColor"/></svg>通知</button>
+          <button class="tab" data-tab="set"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor" transform="translate(-1 0)"/></svg>設定</button>
+        </nav>
+        <div class="home"></div>
+
+        <button id="stampBtn"><span class="sbic"><svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 6.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L12 15l-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="currentColor"/></svg></span><span><b id="stampBtnT"></b><small id="stampBtnS"></small></span><span class="go">押す！</span></button>
+        <div id="stampPop"><div class="spring" id="spRing"><div class="sptop">STAMP GET!</div><div id="spBus"></div><div class="spnum" id="spNum"></div><div class="sppt" id="spPt"></div><div class="spsub" id="spSub"></div></div></div>
+        <div id="banner">
+          <div class="bic" id="bIc"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="#fff"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="#1f8a4c"/><circle cx="8" cy="14.6" r="1.3" fill="#1f8a4c"/><circle cx="16" cy="14.6" r="1.3" fill="#1f8a4c"/><rect x="6" y="18" width="3" height="3" rx="1" fill="#fff"/><rect x="15" y="18" width="3" height="3" rx="1" fill="#fff"/></svg></div>
+          <div style="flex:1;min-width:0">
+            <div class="btop">ゴミバス京都<span id="bTime">今</span></div>
+            <div class="btt" id="bTitle"></div>
+            <div class="btx" id="bText"></div>
+          </div>
+        </div>
       </div>
     </div>
-  </div></div>
-  <p class="note">地図・人流・リクエストはデモ用の仮データです</p>
-</section>
-
-<style>
-#ops{display:grid;gap:16px}
-.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.kpi b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
-.kpi span{font-size:13px;color:var(--sub)}
-@media(max-width:600px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.ctl .seg{background:var(--card);border:1px solid var(--line)}
-.ctl>button{background:var(--card);border:1px solid var(--line);padding:0 14px;font-size:15px}
-.ctl>button.pri{background:var(--ai);color:#fff;border-color:var(--ai);font-weight:700}
-#omap{display:block;width:100%;aspect-ratio:1000/700;background:var(--land);border-radius:14px;border:1px solid var(--line)}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.card h2{font-size:17px;margin:0 0 10px}
-.rk{display:grid;grid-template-columns:10.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
-.rk .b{height:14px;background:var(--bg);border-radius:4px;display:flex;overflow:hidden}
-.rk .b i{display:block;height:100%}
-.rk em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
-.rk.tg span{font-weight:700}
-.lg{display:flex;gap:14px;font-size:13px;color:var(--sub);margin-top:8px;flex-wrap:wrap}
-.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
-#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:280px;overflow:auto}
-#log li{padding:6px 0;border-bottom:1px solid var(--line)}
-#log time{color:var(--sub);margin-right:6px;font-variant-numeric:tabular-nums}
-</style>
-<section id="ops">
-  <p class="lbl" style="margin:0">運営・ドライバー画面 — AIが「捨てたい」リクエスト × 人流予測から停車ポケットとルートを再計算</p>
-  <div class="kpi">
-    <div><b id="k1">0</b><span>未対応リクエスト</span></div>
-    <div><b id="k2">0</b><span>回収済み</span></div>
-    <div><b id="k3">–</b><span>平均待ち（分）</span></div>
-    <div><b id="k4">2</b><span>稼働中の回収カー</span></div>
-  </div>
-  <div class="ctl">
-    <div class="seg" id="preset"><button data-p="0" aria-pressed="true">平日の昼</button><button data-p="1" aria-pressed="false">週末の夕方</button><button data-p="2" aria-pressed="false">雨の日</button></div>
-    <button class="pri" id="burst">リクエストを10件発生</button>
-    <button id="auto" aria-pressed="true">自動発生：ON</button>
-    <button id="reset">リセット</button>
-  </div>
-  <svg id="omap" viewBox="0 0 1000 700" aria-label="運営マップ"></svg>
-  <div class="two">
-    <div class="card">
-      <h2>停車ポケットのAIスコア</h2>
-      <div id="rank"></div>
-      <div class="lg"><span><i style="background:var(--shu)"></i>捨てたいリクエスト</span><span><i style="background:var(--ai)"></i>人流・需要予測</span></div>
-    </div>
-    <div class="card">
-      <h2>AI配車ログ</h2>
-      <ul id="log"></ul>
-    </div>
-  </div>
-</section>
-</main>
-
+  </section>
+</div>
 <script>
-{
-const $=s=>document.querySelector(s);
-const NS='http://www.w3.org/2000/svg';
-const SPEED=55, SIMX=20, ALERT=100, M=1.5; // 1単位=1.5m, 回収カー時速15km
-const P=[
- {n:{ja:'河原町駅前',en:'Kawaramachi Sta.',zh:'河原町站前'},x:120,y:345,f:[.5,.9,.6]},
- {n:{ja:'祇園四条駅前',en:'Gion-Shijo Sta.',zh:'祇园四条站前'},x:285,y:345,f:[.5,1,.6]},
- {n:{ja:'花見小路 提携店前',en:'Hanamikoji',zh:'花见小路'},x:420,y:345,f:[.4,.9,.3]},
- {n:{ja:'八坂神社 西楼門前',en:'Yasaka Shrine',zh:'八坂神社'},x:600,y:330,f:[.7,.8,.4]},
- {n:{ja:'円山公園 駐車場',en:'Maruyama Park',zh:'圆山公园'},x:720,y:250,f:[.4,.5,.1]},
- {n:{ja:'東山安井',en:'Higashiyama-Yasui',zh:'东山安井'},x:610,y:470,f:[.5,.6,.3]},
- {n:{ja:'清水道バス停',en:'Kiyomizu-michi',zh:'清水道'},x:610,y:620,f:[.8,.6,.5]},
- {n:{ja:'五条坂',en:'Gojozaka',zh:'五条坂'},x:760,y:672,f:[.6,.4,.3]}
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+
+/* =========================================================
+   座標系：緯度経度 → メートル（原点 北緯35.0, 東経135.75、yは南向き）
+   ========================================================= */
+const LAT0 = 35.0, LNG0 = 135.75;
+const M_LAT = 111320, M_LNG = 111320*Math.cos(35*Math.PI/180);
+const XY = (lat,lng) => ({x:(lng-LNG0)*M_LNG, y:(LAT0-lat)*M_LAT});
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const clamp01 = v => Math.max(0,Math.min(1,v));
+const gauss = () => { let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+const fmtD = m => m<1000 ? Math.round(m/10)*10+'m' : (m/1000).toFixed(1)+'km';
+const fmtT = s => { s=Math.floor(s)%86400; return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0'); };
+const fmtMin = m => { m=Math.round(m*2)/2; if(m<60) return m+'分'; const h=Math.floor(m/60), r=Math.round(m-h*60); return h+'時間'+(r?r+'分':''); };
+const lvl = f => f<0.5?0:f<0.8?1:2;
+const hexA = (h,a) => { const n=parseInt(h.slice(1),16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; };
+
+/* =========================================================
+   京都の地図データ（主要な通り・川・山・公園を簡略化して再現）
+   ========================================================= */
+// [名前, 種別(major/minor/path), [[緯度,経度],...]]
+const ROADS_DEF = [
+  ['西大路通','major',[[34.975,135.7320],[35.0435,135.7320]]],
+  ['千本通','major',[[34.978,135.7420],[35.0435,135.7420]]],
+  ['堀川通','major',[[34.980,135.7510],[35.0435,135.7510]]],
+  ['烏丸通','major',[[34.9870,135.7596],[35.0435,135.7596]]],
+  ['烏丸通','major',[[34.9750,135.7596],[34.9840,135.7596]]],
+  ['河原町通','major',[[34.9885,135.7690],[35.0295,135.7690]]],
+  ['川端通','major',[[34.9885,135.7722],[35.0295,135.7722]]],
+  ['本町通','major',[[34.9885,135.7722],[34.9800,135.7735],[34.9720,135.7735],[34.9671,135.7727]]],
+  ['東大路通','major',[[34.9780,135.7795],[35.0435,135.7795]]],
+  ['白川通','major',[[35.0089,135.7945],[35.0435,135.7945]]],
+  ['下鴨本通','major',[[35.0295,135.7712],[35.0435,135.7712]]],
+  ['北大路通','major',[[35.0435,135.7250],[35.0435,135.7945]]],
+  ['今出川通','major',[[35.0295,135.7250],[35.0295,135.7945]]],
+  ['丸太町通','major',[[35.0175,135.7220],[35.0175,135.7945]]],
+  ['御池通','major',[[35.0105,135.7320],[35.0105,135.7722]]],
+  ['三条通','major',[[35.0089,135.7320],[35.0089,135.7945]]],
+  ['四条通','major',[[35.0037,135.7250],[35.0037,135.7795]]],
+  ['五条通','major',[[34.9955,135.7250],[34.9955,135.7795]]],
+  ['七条通','major',[[34.9885,135.7350],[34.9885,135.7795]]],
+  ['九条通','major',[[34.9800,135.7320],[34.9800,135.7795]]],
+  ['三条通（嵐山方面）','major',[[35.0089,135.7320],[35.0115,135.7150],[35.0140,135.7000],[35.0150,135.6880],[35.0140,135.6800],[35.0125,135.6778]]],
+  ['渡月橋','minor',[[35.0125,135.6778],[35.0105,135.6778]]],
+  ['嵯峨野','minor',[[35.0140,135.6800],[35.0170,135.6730]]],
+  ['大宮通','minor',[[34.9800,135.7485],[35.0105,135.7485]]],
+  ['大宮通','minor',[[35.0175,135.7485],[35.0435,135.7485]]],
+  ['西洞院通','minor',[[34.9885,135.7550],[35.0295,135.7550]]],
+  ['寺町通','minor',[[35.0037,135.7670],[35.0295,135.7670]]],
+  ['二条通','minor',[[35.0130,135.7510],[35.0130,135.7825]]],
+  ['松原通','minor',[[34.9990,135.7420],[34.9990,135.7795]]],
+  ['八条通','minor',[[34.9840,135.7420],[34.9840,135.7690]]],
+  ['鞍馬口通','minor',[[35.0380,135.7420],[35.0380,135.7712]]],
+  ['神宮道','minor',[[35.0089,135.7825],[35.0175,135.7825]]],
+  ['金閣寺道','path',[[35.0394,135.7320],[35.0394,135.7292]]],
+  ['北野天満宮参道','path',[[35.0295,135.7351],[35.0312,135.7351]]],
+  ['哲学の道','path',[[35.0295,135.7945],[35.0282,135.7970],[35.0270,135.7982]]],
+  ['南禅寺参道','path',[[35.0089,135.7900],[35.0113,135.7940]]],
+  ['清水坂','path',[[34.9955,135.7795],[34.9958,135.7830],[34.9949,135.7850]]],
+  ['下鴨神社参道','path',[[35.0389,135.7712],[35.0389,135.7727]]]
 ];
-const BINS=[{x:80,y:318,n:{ja:'河原町駅 固定ゴミ箱',en:'Kawaramachi Sta. bin',zh:'河原町站 垃圾箱'}},{x:265,y:318,n:{ja:'祇園四条駅 固定ゴミ箱',en:'Gion-Shijo Sta. bin',zh:'祇园四条站 垃圾箱'}}];
-const RATE=[.5,.9,.25];
-const TC=['#d23f2a','#2b5ea8'];
-const TYC=['#e08a1e','#2f8fb8','#7a6a58'];
-const T={
- ja:{title:'ゴミ箱マップ',types:['食べ歩き容器','ペットボトル','燃えるゴミ'],want:'今ゴミを捨てたい',upd:'登録を更新',sent:'登録しました。AIが回収カーを手配中…',coming:(n,m)=>`${n}が向かっています（約${m}分）`,stamps:'スタンプ（5個で提携店クーポン）',dump:'ここで捨てた',hint:'地図をタップで現在地を移動',near:(m,p)=>`回収カーが半径150m圏内に接近中！`,nearS:(m,p)=>`あと約${m}分で「${p}」前に停車します`,stopS:p=>`いま「${p}」前に停車中です`,thx:'ありがとうございます！スタンプ+1',coupon:'クーポン獲得！提携店で10%オフ',truck:'回収カー',bin:'固定ゴミ箱',stop:'停車予定',sort:'分別：容器・ボトル・可燃（日/英/中 表示あり）',next:'次の停車',min:'分後'},
- en:{title:'Trash Bin Map',types:['Food container','PET bottle','Burnable'],want:'I want to throw trash',upd:'Update request',sent:'Sent! AI is dispatching a truck…',coming:(n,m)=>`${n} is on the way (~${m} min)`,stamps:'Stamps (5 = partner shop coupon)',dump:'I threw it here',hint:'Tap the map to move your location',near:()=>'Trash truck within 150 m!',nearS:(m,p)=>`Stopping at ${p} in ~${m} min`,stopS:p=>`Now stopped at ${p}`,thx:'Thank you! +1 stamp',coupon:'Coupon earned! 10% off at partner shops',truck:'Trash truck',bin:'Fixed bin',stop:'Next stop',sort:'Sorting: containers / bottles / burnable (JA/EN/ZH)',next:'Next stop',min:' min'},
- zh:{title:'垃圾箱地图',types:['小吃容器','塑料瓶','可燃垃圾'],want:'我现在想扔垃圾',upd:'更新请求',sent:'已登记！AI正在调度回收车…',coming:(n,m)=>`${n}正在赶来（约${m}分钟）`,stamps:'印章（集满5个换合作店优惠券）',dump:'已在这里扔掉',hint:'点击地图可移动当前位置',near:()=>'回收车已进入150米范围！',nearS:(m,p)=>`约${m}分钟后停在「${p}」`,stopS:p=>`正停靠在「${p}」`,thx:'谢谢！印章+1',coupon:'获得优惠券！合作店9折',truck:'回收车',bin:'固定垃圾箱',stop:'停靠预定',sort:'分类：容器・瓶子・可燃（日/英/中）',next:'下一站',min:'分钟'}
-};
-const TN={ja:['1号車','2号車'],en:['Truck 1','Truck 2'],zh:['1号车','2号车']};
+const RIVERS = [
+  {name:'鴨川',w:45,pts:[[35.0500,135.7640],[35.0435,135.7665],[35.0400,135.7680],[35.0350,135.7690],[35.0300,135.7710],[35.0200,135.7716],[35.0100,135.7713],[35.0037,135.7711],[34.9955,135.7703],[34.9885,135.7700],[34.9800,135.7680],[34.9700,135.7640],[34.9580,135.7590]]},
+  {name:'高野川',w:30,pts:[[35.0300,135.7710],[35.0340,135.7745],[35.0400,135.7770],[35.0500,135.7800]]},
+  {name:'桂川',w:75,pts:[[35.0220,135.6620],[35.0150,135.6720],[35.0115,135.6778],[35.0060,135.6830],[34.9950,135.6950],[34.9800,135.7100],[34.9580,135.7260]]}
+];
+const MOUNTAINS = [
+  [[35.07,135.800],[35.045,135.803],[35.030,135.801],[35.020,135.800],[35.012,135.797],[35.005,135.789],[34.998,135.788],[34.990,135.787],[34.980,135.783],[34.970,135.779],[34.960,135.780],[34.940,135.786],[34.940,135.86],[35.07,135.86]],
+  [[35.075,135.690],[35.058,135.700],[35.052,135.720],[35.050,135.740],[35.054,135.760],[35.053,135.790],[35.06,135.800],[35.075,135.800]],
+  [[35.009,135.620],[35.009,135.672],[35.004,135.678],[34.996,135.684],[34.985,135.690],[34.970,135.695],[34.950,135.700],[34.950,135.620]],
+  [[35.045,135.655],[35.030,135.660],[35.022,135.668],[35.020,135.675],[35.026,135.682],[35.040,135.680],[35.050,135.668],[35.050,135.650]],
+  [[35.050,135.722],[35.044,135.723],[35.041,135.727],[35.044,135.731],[35.050,135.730]]
+];
+const PARKS = [
+  {name:'京都御苑',b:[35.0178,135.7602,35.0292,135.7665]},
+  {name:'二条城',b:[35.0118,135.7455,35.0165,135.7505],castle:true},
+  {name:'梅小路公園',b:[34.9850,135.7428,34.9880,135.7480]},
+  {name:'円山公園',b:[35.0015,135.7800,35.0050,135.7835]},
+  {name:'岡崎公園',b:[35.0135,135.7798,35.0160,135.7822]},
+  {name:'糺の森',b:[35.0330,135.7718,35.0385,135.7740]},
+  {name:'東福寺',b:[34.9745,135.7740,34.9790,135.7775]}
+];
+const STATION = {name:'京都駅',b:[34.9850,135.7545,34.9866,135.7640]};
+const RAILS = [
+  [[34.9870,135.700],[34.9862,135.735],[34.9858,135.7545]],
+  [[34.9858,135.7640],[34.9850,135.7700],[34.9810,135.7800],[34.9750,135.7950]],
+  [[34.9858,135.7500],[34.9930,135.7440],[35.0035,135.7418],[35.0110,135.7418],[35.0145,135.7300],[35.0160,135.7150],[35.0180,135.6950],[35.0175,135.6820]]
+];
+const DISTRICTS = [['北区',35.047,135.748],['上京区',35.027,135.747],['左京区',35.036,135.787],['中京区',35.012,135.756],['右京区',35.020,135.705],['下京区',34.993,135.757],['東山区',34.990,135.779],['南区',34.977,135.745]];
 
-let S;
-function init(){
-  S={simT:14*3600,req:[],rid:0,me:{x:470,y:400},my:null,stamps:0,lang:S?S.lang:'ja',preset:S?S.preset:0,auto:S?S.auto:true,col:0,waits:[],logs:[],acc:0,aiAcc:0,ty:0,alerted:[false,false],
-    tr:[{x:100,y:690,tg:null,route:[],st:'move',dw:0},{x:880,y:60,tg:null,route:[],st:'move',dw:0}],sc:P.map(()=>({r:0,f:0,s:0}))};
-  P.forEach(p=>p.cool=0);
-  for(let i=0;i<6;i++)gen();
-  log('AI配車を開始しました（人流プリセット：'+PN[S.preset]+'）');
-  ai();
+const SPOTS_DEF = [
+  ['京都駅',34.9858,135.7588],['四条河原町',35.0037,135.7690],['祇園・八坂神社',35.0036,135.7785],['清水寺',34.9949,135.7850],
+  ['伏見稲荷大社',34.9671,135.7727],['金閣寺',35.0394,135.7292],['銀閣寺',35.0270,135.7982],['嵐山',35.0118,135.6778],
+  ['二条城',35.0142,135.7482],['京都御所',35.0254,135.7621],['錦市場',35.0050,135.7649],['平安神宮',35.0160,135.7824],
+  ['下鴨神社',35.0389,135.7727],['北野天満宮',35.0312,135.7351],['東福寺',34.9767,135.7739],['梅小路公園',34.9875,135.7464],
+  ['烏丸御池',35.0105,135.7596],['南禅寺',35.0113,135.7940],['三十三間堂',34.9879,135.7717]
+];
+const BINS_DEF = [
+  ['京都駅前',34.9872,135.7595],['四条烏丸',35.0035,135.7597],['河原町通',35.0060,135.7693],['祇園四条駅',35.0040,135.7718],
+  ['清水道',34.9965,135.7790],['二条駅',35.0110,135.7418],['出町柳駅',35.0300,135.7726],['今出川駅',35.0298,135.7596],
+  ['北大路駅',35.0436,135.7590],['嵐山駅',35.0153,135.6783],['金閣寺道',35.0365,135.7310],['銀閣寺道',35.0263,135.7920],
+  ['伏見稲荷駅',34.9678,135.7700],['東山駅',35.0090,135.7780],['丸太町駅',35.0177,135.7596],['五条駅',34.9960,135.7596],
+  ['梅小路公園',34.9888,135.7440],['岡崎公園',35.0140,135.7810],['三条京阪',35.0089,135.7726],['七条',34.9880,135.7690],
+  ['四条大宮',35.0034,135.7486],['西院',35.0040,135.7320],['円町',35.0186,135.7325],['北野白梅町',35.0290,135.7330],
+  ['高台寺',35.0003,135.7808],['知恩院',35.0055,135.7830],['東福寺駅',34.9800,135.7700],['下鴨本通',35.0380,135.7700],
+  ['渡月橋',35.0128,135.6775],['京都御苑南',35.0185,135.7625]
+];
+const COLORS = ['#1f8a4c','#2563eb','#d9412b','#9333ea','#e08a00','#0891b2','#db2777','#4d7c0f','#7c3aed','#0f766e'];
+
+/* =========================================================
+   道路ネットワーク（グラフ）を作る
+   ========================================================= */
+const roads = ROADS_DEF.map(([name,kind,pts])=>({name,kind,pts:pts.map(p=>XY(p[0],p[1]))}));
+function projSeg(p,a,b){
+  const dx=b.x-a.x, dy=b.y-a.y, L2=dx*dx+dy*dy;
+  const t = L2 ? clamp01(((p.x-a.x)*dx+(p.y-a.y)*dy)/L2) : 0;
+  const x=a.x+dx*t, y=a.y+dy*t;
+  return {t,x,y,d:Math.hypot(p.x-x,p.y-y)};
 }
-const PN=['平日の昼','週末の夕方','雨の日'];
-
-/* --- 地図ベース --- */
-const base=`
-<rect width="1000" height="700" fill="var(--land)"/>
-<path d="M690 170 Q760 150 800 200 L810 300 Q760 320 700 300 Z" fill="var(--park)"/>
-<path d="M820 560 Q900 520 980 560 L990 650 Q900 680 830 640 Z" fill="var(--park)" opacity=".7"/>
-<path d="M232 0 C226 150 240 300 228 450 C222 560 236 640 230 700" stroke="var(--river)" stroke-width="34" fill="none"/>
-<g stroke="var(--road)" stroke-linecap="round" fill="none">
-<path d="M0 300 H640" stroke-width="18"/><path d="M100 0 V700" stroke-width="14"/><path d="M640 0 V700" stroke-width="16"/>
-<path d="M0 685 H1000" stroke-width="16"/><path d="M420 300 V490" stroke-width="10"/><path d="M400 470 H700" stroke-width="10"/>
-<path d="M700 300 V470" stroke-width="9"/><path d="M640 480 L760 530 L860 590" stroke-width="9"/><path d="M640 640 L790 630 L900 600" stroke-width="10"/>
-<path d="M640 120 H860" stroke-width="10"/></g>
-<g font-size="17" fill="var(--sub)" font-family="inherit">
-<text x="10" y="290">四条通</text><text x="108" y="200" transform="rotate(90 108 200)">河原町通</text>
-<text x="650" y="90">東大路通</text><text x="236" y="160" transform="rotate(90 236 160)" fill="var(--ai)">鴨川</text>
-<text x="428" y="420">花見小路</text><text x="20" y="676">五条通</text><text x="720" y="520" transform="rotate(24 720 520)">二年坂・産寧坂</text>
-<text x="330" y="270">祇園</text><text x="712" y="190">円山公園</text><text x="712" y="400">高台寺</text></g>
-<g font-weight="700" font-size="19" fill="var(--ink)">
-<rect x="648" y="282" width="34" height="8" fill="var(--shu)"/><rect x="652" y="290" width="5" height="20" fill="var(--shu)"/><rect x="673" y="290" width="5" height="20" fill="var(--shu)"/><text x="690" y="306">八坂神社</text>
-<path d="M900 560 l20 -22 l20 22 z" fill="var(--shu)"/><rect x="906" y="560" width="28" height="22" fill="var(--shu)"/><text x="880" y="606">清水寺</text></g>
-<g fill="var(--ink)"><rect x="92" y="292" width="16" height="16" rx="3"/><rect x="242" y="292" width="16" height="16" rx="3"/></g>`;
-$('#umap').innerHTML=`<g transform="translate(-280 0)">${base}<g id="ud"></g></g>`;
-$('#omap').innerHTML=`<defs><radialGradient id="heat"><stop offset="0" stop-color="#d23f2a" stop-opacity=".38"/><stop offset="1" stop-color="#d23f2a" stop-opacity="0"/></radialGradient></defs>${base}<g id="od"></g>`;
-
-/* --- ユーティリティ --- */
-const gs=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const man=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
-const hm=t=>{const m=Math.floor(t/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
-const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const L=()=>T[S.lang];
-const pn=i=>P[i].n[S.lang];
-function log(m){S.logs.unshift({t:hm(S.simT),m});S.logs.length=Math.min(S.logs.length,40);drawLog()}
-function drawLog(){$('#log').innerHTML=S.logs.map(l=>`<li><time>${l.t}</time>${esc(l.m)}</li>`).join('')}
-
-function gen(){
-  const w=P.map(p=>p.f[S.preset]);let r=Math.random()*w.reduce((a,b)=>a+b),i=0;
-  while(r>w[i]){r-=w[i];i++}
-  const p=P[Math.min(i,P.length-1)];
-  S.req.push({id:++S.rid,x:Math.max(10,Math.min(990,p.x+gs()*65)),y:Math.max(10,Math.min(690,p.y+gs()*55)),ty:Math.random()<.5?0:Math.random()<.6?1:2,t:S.simT});
+// 他の道路の近くで終わっている端点は、その道路にくっつける
+roads.forEach((r,ri)=>[0,r.pts.length-1].forEach(pi=>{
+  const p=r.pts[pi]; let best=null;
+  roads.forEach((o,oi)=>{ if(oi===ri) return; for(let k=0;k<o.pts.length-1;k++){ const q=projSeg(p,o.pts[k],o.pts[k+1]); if(!best||q.d<best.d) best=q; } });
+  if(best && best.d<30){ p.x=best.x; p.y=best.y; }
+}));
+const segs=[];
+roads.forEach((r,ri)=>{ for(let k=0;k<r.pts.length-1;k++) segs.push({ri,a:r.pts[k],b:r.pts[k+1],sp:[0,1]}); });
+for(let i=0;i<segs.length;i++) for(let j=i+1;j<segs.length;j++){
+  const s1=segs[i], s2=segs[j]; if(s1.ri===s2.ri) continue;
+  const rx=s1.b.x-s1.a.x, ry=s1.b.y-s1.a.y, sx=s2.b.x-s2.a.x, sy=s2.b.y-s2.a.y;
+  const den=rx*sy-ry*sx; if(Math.abs(den)<1e-9) continue;
+  const qx=s2.a.x-s1.a.x, qy=s2.a.y-s1.a.y;
+  const t=(qx*sy-qy*sx)/den, u=(qx*ry-qy*rx)/den;
+  const e1=2/Math.hypot(rx,ry), e2=2/Math.hypot(sx,sy);
+  if(t<-e1||t>1+e1||u<-e2||u>1+e2) continue;
+  s1.sp.push(clamp01(t)); s2.sp.push(clamp01(u));
 }
-
-/* --- AI：スコアリングと配車 --- */
-function ai(){
-  const now=performance.now();
-  S.sc=P.map(p=>{let r=0;for(const q of S.req){const d=dist(q,p);r+=Math.exp(-d*d/(2*110*110))*(q.my?1.5:1)}
-    const f=p.f[S.preset]*2*(p.cool>now?.25:1);return {r,f,s:r+f}});
-  const taken=new Set(S.tr.filter(t=>t.st==='dwell').map(t=>t.tg));
-  S.tr.forEach((t,k)=>{
-    if(t.st==='dwell')return;
-    const val=i=>S.sc[i].s-man(t,P[i])/500;
-    const cand=P.map((_,i)=>i).filter(i=>!taken.has(i)).sort((a,b)=>val(b)-val(a));
-    if(!cand.length)return;
-    let best=cand[0];
-    if(t.tg!=null&&!taken.has(t.tg)&&val(t.tg)>val(best)-.4)best=t.tg;
-    if(best!==t.tg){
-      const c=S.req.filter(q=>dist(q,P[best])<150).length, f=P[best].f[S.preset];
-      log(`${TN.ja[k]}：${t.tg==null?'出動 →':'目的地を変更 '+P[t.tg].n.ja+' →'} ${P[best].n.ja}（周辺リクエスト${c}件・人流予測${f>.7?'高':f>.4?'中':'低'}・スコア${S.sc[best].s.toFixed(1)}）`);
-    }
-    t.tg=best;taken.add(best);
-    const rt=[best];let prev=P[best];
-    for(let j=0;j<2;j++){const n=P.map((_,i)=>i).filter(i=>!taken.has(i)&&!rt.includes(i)).sort((a,b)=>(S.sc[b].s-man(prev,P[b])/500)-(S.sc[a].s-man(prev,P[a])/500))[0];if(n==null)break;rt.push(n);prev=P[n]}
-    t.route=rt;
-  });
-}
-
-/* --- 進行 --- */
-function step(t,d){
-  const g=P[t.tg];
-  while(d>0){
-    if(Math.abs(g.x-t.x)>.5){const s=Math.min(d,Math.abs(g.x-t.x));t.x+=Math.sign(g.x-t.x)*s;d-=s}
-    else if(Math.abs(g.y-t.y)>.5){t.x=g.x;const s=Math.min(d,Math.abs(g.y-t.y));t.y+=Math.sign(g.y-t.y)*s;d-=s}
-    else{t.x=g.x;t.y=g.y;return true}
+const nodes=[], edges=[], ngrid=new Map();
+function nodeAt(x,y){
+  const gx=Math.floor(x/10), gy=Math.floor(y/10);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
+    const c=ngrid.get((gx+i)+','+(gy+j));
+    if(c) for(const n of c) if(Math.hypot(nodes[n].x-x,nodes[n].y-y)<4) return n;
   }
-  return Math.abs(g.x-t.x)<=.5&&Math.abs(g.y-t.y)<=.5;
+  const id=nodes.length; nodes.push({x,y,adj:[]});
+  const k=gx+','+gy; if(!ngrid.has(k)) ngrid.set(k,[]); ngrid.get(k).push(id);
+  return id;
 }
-function tick(dt){
-  S.simT+=dt*SIMX;
-  if(S.auto){S.acc+=dt*RATE[S.preset];while(S.acc>1){S.acc--;if(S.req.length<60){gen()}}}
-  S.tr.forEach((t,k)=>{
-    if(t.st==='move'&&t.tg!=null){
-      if(step(t,SPEED*dt)){
-        t.st='dwell';t.dw=6;const p=P[t.tg];p.cool=performance.now()+25000;
-        let n=0;S.req=S.req.filter(q=>{if(!q.my&&dist(q,p)<120){n++;S.waits.push((S.simT-q.t)/60);return false}return true});
-        S.col+=n;log(`${TN.ja[k]}：${p.n.ja}に停車・${n}件を回収`);
-      }
-    }else if(t.st==='dwell'){
-      t.dw-=dt;if(t.dw<=0){t.st='move';t.tg=null;ai()}
-    }
-    const d=dist(S.me,t);
-    if(d<ALERT&&!S.alerted[k]){S.alerted[k]=true;alertFor(t,k)}
-    else if(d>ALERT*1.3)S.alerted[k]=false;
+function addEdge(a,b,ri){
+  if(a===b || nodes[a].adj.some(o=>o.n===b)) return;
+  const id=edges.length; edges.push({a,b,len:dist(nodes[a],nodes[b]),ri,main:false});
+  nodes[a].adj.push({n:b,e:id}); nodes[b].adj.push({n:a,e:id});
+}
+segs.forEach(s=>{
+  const ts=[...new Set(s.sp.map(t=>Math.round(t*1e5)/1e5))].sort((a,b)=>a-b);
+  let prev=null;
+  ts.forEach(t=>{ const n=nodeAt(s.a.x+(s.b.x-s.a.x)*t, s.a.y+(s.b.y-s.a.y)*t); if(prev!=null) addEdge(prev,n,s.ri); prev=n; });
+});
+// いちばん大きくつながっている部分だけを移動に使う
+(function(){
+  const comp=new Int32Array(nodes.length).fill(-1); let best=-1,bestSize=0,c=0;
+  for(let i=0;i<nodes.length;i++){ if(comp[i]>=0) continue; const st=[i]; comp[i]=c; let size=0;
+    while(st.length){ const n=st.pop(); size++; for(const o of nodes[n].adj) if(comp[o.n]<0){ comp[o.n]=c; st.push(o.n); } }
+    if(size>bestSize){bestSize=size;best=c;} c++; }
+  nodes.forEach((n,i)=>n.main=comp[i]===best);
+  edges.forEach(e=>e.main=nodes[e.a].main);
+})();
+const mainEdges = edges.map((e,i)=>i).filter(i=>edges[i].main);
+const mainNodes = nodes.map((n,i)=>i).filter(i=>nodes[i].main);
+
+function snapRoad(p){
+  let best=null;
+  for(const i of mainEdges){ const E=edges[i]; const q=projSeg(p,nodes[E.a],nodes[E.b]); if(!best||q.d<best.d){ best=q; best.e=i; } }
+  return best;
+}
+function nearestNode(p){ let bi=-1,bd=Infinity; for(const i of mainNodes){ const d=dist(p,nodes[i]); if(d<bd){bd=d;bi=i;} } return bi; }
+const edgePos = (e,t) => { const E=edges[e], A=nodes[E.a], B=nodes[E.b]; return {x:A.x+(B.x-A.x)*t, y:A.y+(B.y-A.y)*t}; };
+
+// ダイクストラ法で道路上の最短経路
+function shortest(sources,goal){
+  const N=nodes.length, d=new Float64Array(N).fill(Infinity), prev=new Int32Array(N).fill(-1), h=[];
+  const push=(c,n)=>{ h.push([c,n]); let i=h.length-1; while(i>0){ const p=(i-1)>>1; if(h[p][0]<=h[i][0]) break; [h[p],h[i]]=[h[i],h[p]]; i=p; } };
+  const pop=()=>{ const top=h[0], last=h.pop(); if(h.length){ h[0]=last; let i=0; for(;;){ const l=2*i+1,r=l+1; let m=i; if(l<h.length&&h[l][0]<h[m][0]) m=l; if(r<h.length&&h[r][0]<h[m][0]) m=r; if(m===i) break; [h[m],h[i]]=[h[i],h[m]]; i=m; } } return top; };
+  sources.forEach(s=>{ if(s.c<d[s.n]){ d[s.n]=s.c; push(s.c,s.n); } });
+  while(h.length){
+    const [c,n]=pop(); if(c>d[n]) continue; if(n===goal) break;
+    for(const o of nodes[n].adj){ const nc=c+edges[o.e].len; if(nc<d[o.n]){ d[o.n]=nc; prev[o.n]=n; push(nc,o.n); } }
+  }
+  if(!isFinite(d[goal])) return null;
+  const path=[]; for(let n=goal;n!==-1;n=prev[n]) path.push(n);
+  return {cost:d[goal],path:path.reverse()};
+}
+
+/* =========================================================
+   パラメータ / 状態
+   ========================================================= */
+const P = {hotCount:5, peoplePer:70, appRate:20, busCount:4, speed:20, capacity:300, appWeight:3, notifyR:400,
+           stopTime:2, binCount:20, moveSpeed:250, stampR:120, stampCd:30, reqEnabled:true};
+const S = {notif:true, sound:true, share:true};
+const BUS_MS = 5.5;   // 約20km/h
+
+const spots = SPOTS_DEF.map(([name,lat,lng],i)=>{ const p=XY(lat,lng); return {name,i,x:p.x,y:p.y,intensity:0,node:nearestNode(p)}; });
+const depot = (()=>{ const p=snapRoad(XY(34.9765,135.7596)); return {name:'回収拠点（南区）',x:p.x,y:p.y,node:nearestNode(p)}; })();
+let people=[], bins=[], buses=[], requests=[], myReq=null, reqSeq=0;
+let simTime=10*3600, collected=0, paused=false;
+const cooldown = {};
+const me = (()=>{ const s=snapRoad(XY(35.0068,135.7712)); return {e:s.e,t:s.t,x:s.x,y:s.y}; })();
+function setMe(e,t){ me.e=e; me.t=clamp01(t); const p=edgePos(e,me.t); me.x=p.x; me.y=p.y; }
+
+/* =========================================================
+   画面（キャンバス）の表示
+   ========================================================= */
+class View{
+  constructor(cv,min,max){ this.cv=cv; this.ctx=cv.getContext('2d'); this.cx=0; this.cy=0; this.s=.1; this.w=0; this.h=0; this.dpr=1; this.min=min; this.max=max; this.fly=null; }
+  resize(){ const w=this.cv.offsetWidth, h=this.cv.offsetHeight, dpr=Math.min(2,window.devicePixelRatio||1);
+    if(w!==this.w||h!==this.h||dpr!==this.dpr){ this.w=w; this.h=h; this.dpr=dpr; this.cv.width=Math.max(1,Math.round(w*dpr)); this.cv.height=Math.max(1,Math.round(h*dpr)); } }
+  X(x){ return (x-this.cx)*this.s+this.w/2; } Y(y){ return (y-this.cy)*this.s+this.h/2; }
+  WX(px){ return (px-this.w/2)/this.s+this.cx; } WY(py){ return (py-this.h/2)/this.s+this.cy; }
+  zoomAt(px,py,f){ const wx=this.WX(px), wy=this.WY(py); this.s=Math.max(this.min,Math.min(this.max,this.s*f)); this.cx=wx-(px-this.w/2)/this.s; this.cy=wy-(py-this.h/2)/this.s; }
+  local(e){ const r=this.cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*this.w/r.width, y:(e.clientY-r.top)*this.h/r.height}; }
+  step(){ if(!this.fly) return; const f=this.fly; this.cx+=(f.x-this.cx)*.18; this.cy+=(f.y-this.cy)*.18; this.s+=(f.s-this.s)*.18; if(Math.abs(f.x-this.cx)<1&&Math.abs(f.y-this.cy)<1&&Math.abs(f.s-this.s)<.001) this.fly=null; }
+}
+const LV = new View($('#map'),0.025,2.5), PV = new View($('#pmap'),0.08,3);
+PV.s = 0.42;
+
+const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif';
+const THEME = {
+  left:{land:'#eef0ea',mtn:'#dde7d3',park:'#cfe2c3',water:'#a9cbe3',minor:'#ffffff',minorCase:'#d9ddd5',major:'#ffffff',majorCase:'#c9cfc5',label:'#6f7a73',station:'#dcd8cf'},
+  phone:{land:'#f4f1ea',mtn:'#e1ead6',park:'#cde5c0',water:'#9fcdef',minor:'#ffffff',minorCase:'#e1dccf',major:'#fff1c2',majorCase:'#e6d39b',label:'#6d6656',station:'#e2ddd3'}
+};
+const W = (lat,lng)=>XY(lat,lng);
+const mtnXY = MOUNTAINS.map(m=>m.map(p=>W(p[0],p[1])));
+const riverXY = RIVERS.map(r=>({...r,p:r.pts.map(p=>W(p[0],p[1]))}));
+const railXY = RAILS.map(r=>r.map(p=>W(p[0],p[1])));
+const rectXY = b => { const a=W(b[2],b[1]), c=W(b[0],b[3]); return {x:a.x,y:a.y,w:c.x-a.x,h:c.y-a.y}; };
+const parkXY = PARKS.map(p=>({...p,r:rectXY(p.b)}));
+const stationXY = {...STATION,r:rectXY(STATION.b)};
+const distXY = DISTRICTS.map(([n,lat,lng])=>({n,...W(lat,lng)}));
+// 通りの名前を置く位置
+roads.forEach(r=>{
+  let L=0; const cum=[0]; for(let i=1;i<r.pts.length;i++){ L+=dist(r.pts[i-1],r.pts[i]); cum.push(L); }
+  r.len=L; r.labels=[];
+  if(r.kind==='path' || L<300) return;
+  const fr = L>4000 ? [0.18,0.62] : [0.5];
+  fr.forEach(f=>{ const d=L*f; let i=1; while(i<cum.length-1 && cum[i]<d) i++;
+    const a=r.pts[i-1], b=r.pts[i], t=(d-cum[i-1])/(cum[i]-cum[i-1]||1);
+    r.labels.push({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t, ang:Math.atan2(b.y-a.y,b.x-a.x)}); });
+});
+
+const TRASH = new Path2D('M5 7h14l-1.2 13a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8zM4.7 4h14.6a1.2 1.2 0 0 1 0 2.4H4.7a1.2 1.2 0 0 1 0-2.4zM10.5 2h3a1 1 0 0 1 1 1v1h-5V3a1 1 0 0 1 1-1z');
+const BUS_BODY = new Path2D('M7 3h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM6 17h3v3a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM15 17h3v3a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1z');
+const BUS_WIN = new Path2D('M7 5.5h10a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z');
+const BUS_LIGHT = new Path2D('M8 13.3a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 1 1 0-2.6zM16 13.3a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 1 1 0-2.6z');
+const STAR = new Path2D('M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z');
+function glyph(ctx,path,cx,cy,size,color){ ctx.save(); ctx.translate(cx-size/2,cy-size/2); ctx.scale(size/24,size/24); ctx.fillStyle=color; ctx.fill(path); ctx.restore(); }
+function rr(ctx,x,y,w,h){ ctx.beginPath(); ctx.rect(x,y,w,h); }  // 角丸は使わない
+function polyPath(ctx,V,pts,close){ ctx.beginPath(); pts.forEach((p,i)=>{ const x=V.X(p.x), y=V.Y(p.y); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); if(close) ctx.closePath(); }
+function haloText(ctx,txt,x,y,fill,halo){ ctx.lineJoin='round'; ctx.strokeStyle=halo||'rgba(255,255,255,.92)'; ctx.lineWidth=3.2; ctx.strokeText(txt,x,y); ctx.fillStyle=fill; ctx.fillText(txt,x,y); }
+
+function drawBase(V,th,phone){
+  const ctx=V.ctx;
+  ctx.fillStyle=th.land; ctx.fillRect(0,0,V.w,V.h);
+  // 山
+  ctx.fillStyle=th.mtn; mtnXY.forEach(m=>{ polyPath(ctx,V,m,true); ctx.fill(); });
+  ctx.strokeStyle='rgba(120,150,110,.18)'; ctx.lineWidth=1; mtnXY.forEach(m=>{ polyPath(ctx,V,m,true); ctx.stroke(); });
+  // 公園・駅
+  parkXY.forEach(p=>{ const x=V.X(p.r.x), y=V.Y(p.r.y), w=p.r.w*V.s, h=p.r.h*V.s;
+    ctx.fillStyle=th.park; rr(ctx,x,y,w,h,Math.min(6,w/4)); ctx.fill();
+    if(p.castle){ ctx.strokeStyle=th.water; ctx.lineWidth=Math.max(1.5,12*V.s); ctx.stroke(); } });
+  { const r=stationXY.r; ctx.fillStyle=th.station; rr(ctx,V.X(r.x),V.Y(r.y),r.w*V.s,r.h*V.s,3); ctx.fill(); }
+  // 川
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  riverXY.forEach(r=>{ ctx.strokeStyle=th.water; ctx.lineWidth=Math.max(3,r.w*V.s); polyPath(ctx,V,r.p); ctx.stroke(); });
+  // 線路
+  railXY.forEach(r=>{ polyPath(ctx,V,r); ctx.strokeStyle='#a7aca6'; ctx.lineWidth=Math.max(2,7*V.s); ctx.stroke();
+    ctx.setLineDash([5,5]); ctx.strokeStyle='#fff'; ctx.lineWidth=Math.max(1,3*V.s); ctx.stroke(); ctx.setLineDash([]); });
+  // 道路（縁取り→本体）
+  const wd = k => k==='major' ? Math.max(2.4,18*V.s) : k==='minor' ? Math.max(1.4,11*V.s) : Math.max(1,7*V.s);
+  ['path','minor','major'].forEach(k=>{
+    const rs=roads.filter(r=>r.kind===k);
+    ctx.strokeStyle = k==='major'?th.majorCase:th.minorCase;
+    rs.forEach(r=>{ ctx.lineWidth=wd(k)+2; polyPath(ctx,V,r.pts); ctx.stroke(); });
+    ctx.strokeStyle = k==='major'?th.major:th.minor;
+    if(k==='path') ctx.setLineDash([Math.max(2,4*V.s*4),3]);
+    rs.forEach(r=>{ ctx.lineWidth=wd(k); polyPath(ctx,V,r.pts); ctx.stroke(); });
+    ctx.setLineDash([]);
   });
-  S.aiAcc+=dt;if(S.aiAcc>1){S.aiAcc=0;ai()}
+  // 区名
+  if(!phone && V.s<0.2){
+    ctx.font=`800 ${V.s<0.08?15:18}px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillStyle='rgba(90,115,95,.2)'; distXY.forEach(d=>ctx.fillText(d.n,V.X(d.x),V.Y(d.y)));
+  }
+  // 通りの名前
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  roads.forEach(r=>{
+    if(r.kind==='minor' && V.s<0.12) return;
+    const fs = r.kind==='major' ? (phone?11:10.5) : 9.5;
+    ctx.font=`600 ${fs}px ${FONT}`;
+    r.labels.forEach(l=>{
+      const x=V.X(l.x), y=V.Y(l.y); if(x<-40||y<-40||x>V.w+40||y>V.h+40) return;
+      const off = wd(r.kind)/2 + 7;
+      const vert = Math.abs(Math.sin(l.ang))>0.8;
+      const name = r.name.replace('（嵐山方面）','');
+      if(vert){ [...name].forEach((ch,i)=>haloText(ctx,ch,x+off,y+(i-(name.length-1)/2)*(fs+1),th.label)); }
+      else { ctx.save(); ctx.translate(x,y); let a=l.ang; if(a>Math.PI/2) a-=Math.PI; if(a<-Math.PI/2) a+=Math.PI; ctx.rotate(a); haloText(ctx,name,0,-off,th.label); ctx.restore(); }
+    });
+  });
+  // 川・公園の名前
+  ctx.font=`italic 600 10.5px ${FONT}`;
+  [['鴨川',35.0235,135.7716],['高野川',35.0395,135.7770],['桂川',34.9990,135.6905]].forEach(([n,lat,lng])=>{ const p=W(lat,lng); haloText(ctx,n,V.X(p.x)+14,V.Y(p.y),'#4f86b0'); });
+  if(V.s>0.05){ ctx.font=`600 10px ${FONT}`; parkXY.forEach(p=>{ if(p.r.w*V.s<40 || spots.some(sp=>sp.name===p.name)) return; haloText(ctx,p.name,V.X(p.r.x+p.r.w/2),V.Y(p.r.y+p.r.h/2),'#4f7a4a'); }); }
 }
 
-/* --- 接近アラート --- */
-let ac,ht;
-function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.5)}catch(e){}}
-function alertFor(t,k){
-  if(t.tg==null)return;
-  const l=L(),m=Math.max(1,Math.round(man(t,P[t.tg])*M/250));
-  const a=$('#alert');
-  a.innerHTML=`${esc(l.near())}<small>${esc(TN[S.lang][k])}・${t.st==='dwell'?esc(l.stopS(pn(t.tg))):esc(l.nearS(m,pn(t.tg)))}</small>`;
-  a.classList.remove('on');void a.offsetWidth;a.classList.add('on');
-  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
-  beep();clearTimeout(ht);ht=setTimeout(()=>a.classList.remove('on'),5500);
+function drawSpots(V,phone){
+  const ctx=V.ctx;
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.font=`700 ${phone?11.5:10.5}px ${FONT}`;
+  spots.forEach(s=>{
+    const x=V.X(s.x), y=V.Y(s.y); if(x<-60||y<-20||x>V.w+20||y>V.h+20) return;
+    if(!phone && s.intensity>0.5) return;  // 混雑ラベルを別に描く
+    ctx.beginPath(); ctx.arc(x,y,3,0,7); ctx.fillStyle='#8d6e63'; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=1.2; ctx.stroke();
+    haloText(ctx,s.name,x+6,y,'#5b4a3f');
+  });
+}
+function drawHeat(V){
+  const ctx=V.ctx;
+  spots.forEach(s=>{
+    if(s.intensity<0.1) return;
+    const R=(240+480*s.intensity)*V.s, x=V.X(s.x), y=V.Y(s.y), a=.22+.38*s.intensity;
+    const g=ctx.createRadialGradient(x,y,0,x,y,R);
+    g.addColorStop(0,`rgba(220,38,38,${a})`); g.addColorStop(.35,`rgba(249,115,22,${a*.75})`); g.addColorStop(.7,`rgba(251,191,36,${a*.4})`); g.addColorStop(1,'rgba(253,230,138,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,R,0,7); ctx.fill();
+  });
+}
+function drawHotLabels(V){
+  const ctx=V.ctx; ctx.font=`700 11px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  spots.forEach(s=>{
+    if(s.intensity<=0.5) return;
+    const n=people.filter(p=>p.spot===s.i).length, txt=`${s.name}　${n}人`;
+    const x=V.X(s.x), y=V.Y(s.y)-24, w=ctx.measureText(txt).width+14;
+    rr(ctx,x-w/2,y-10,w,20,7); ctx.fillStyle='rgba(255,255,255,.95)'; ctx.fill(); ctx.strokeStyle='rgba(220,38,38,.45)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.fillStyle='#9b1c1c'; ctx.fillText(txt,x,y+.5);
+    ctx.beginPath(); ctx.arc(V.X(s.x),V.Y(s.y),3,0,7); ctx.fillStyle='#9b1c1c'; ctx.fill();
+  });
+}
+function drawPeople(V){
+  const ctx=V.ctx;
+  ctx.fillStyle='rgba(75,88,96,.6)';
+  people.forEach(p=>{ if(p.app) return; const x=V.X(p.x), y=V.Y(p.y); if(x<-5||y<-5||x>V.w+5||y>V.h+5) return; ctx.fillRect(x-1.6,y-1.6,3.2,3.2); });
+  people.forEach(p=>{ if(!p.app) return; const x=V.X(p.x), y=V.Y(p.y); if(x<-5||y<-5||x>V.w+5||y>V.h+5) return;
+    ctx.beginPath(); ctx.arc(x,y,3.3,0,7); ctx.fillStyle='#16a34a'; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke(); });
+}
+function drawRoutes(V){
+  const ctx=V.ctx; ctx.lineCap='round'; ctx.lineJoin='round';
+  buses.forEach(b=>{
+    if(!b.path.length) return;
+    ctx.beginPath(); ctx.moveTo(V.X(b.x),V.Y(b.y)); b.path.forEach(p=>ctx.lineTo(V.X(p.x),V.Y(p.y)));
+    if(b.mode==='return'){ ctx.setLineDash([6,6]); ctx.strokeStyle='#55625a'; ctx.lineWidth=2.5; }
+    else { ctx.setLineDash([.5,7]); ctx.strokeStyle=b.color; ctx.lineWidth=4; }
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+  ctx.font=`800 10px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  buses.forEach(b=>b.route.forEach((t,i)=>{
+    const n=nodes[t.node], x=V.X(n.x), y=V.Y(n.y);
+    ctx.beginPath(); ctx.arc(x,y,9,0,7); ctx.fillStyle=b.color; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+    ctx.fillStyle='#fff'; ctx.fillText(i+1,x,y+.5);
+  }));
+}
+function drawBins(V,big){
+  const ctx=V.ctx, sz=big?24:19;
+  bins.forEach(b=>{
+    const x=V.X(b.x), y=V.Y(b.y); if(x<-20||y<-20||x>V.w+20||y>V.h+20) return;
+    const c=['#1f8a4c','#e8a317','#d9412b'][lvl(b.fill)];
+    ctx.shadowColor='rgba(0,0,0,.25)'; ctx.shadowBlur=4; ctx.shadowOffsetY=1;
+    rr(ctx,x-sz/2,y-sz/2,sz,sz,6); ctx.fillStyle='#fff'; ctx.fill(); ctx.shadowColor='transparent';
+    ctx.strokeStyle=c; ctx.lineWidth=2; ctx.stroke();
+    glyph(ctx,TRASH,x,y,sz*.62,c);
+  });
+}
+function drawDepot(V){
+  const ctx=V.ctx, x=V.X(depot.x), y=V.Y(depot.y);
+  rr(ctx,x-14,y-14,28,28,7); ctx.fillStyle='#3b4a42'; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  glyph(ctx,TRASH,x,y,17,'#fff');
+}
+function drawRequests(V){
+  const ctx=V.ctx;
+  requests.forEach(r=>{ const x=V.X(r.x), y=V.Y(r.y)-14;
+    ctx.beginPath(); ctx.moveTo(x,y+14); ctx.lineTo(x-6,y+6); ctx.lineTo(x+6,y+6); ctx.closePath(); ctx.fillStyle='#f07c2a'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x,y,11,0,7); ctx.fillStyle='#f07c2a'; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.stroke();
+    glyph(ctx,STAR,x,y,13,'#fff'); });
+}
+function drawRadii(V){
+  const ctx=V.ctx, x=V.X(me.x), y=V.Y(me.y);
+  ctx.beginPath(); ctx.arc(x,y,P.notifyR*V.s,0,7); ctx.fillStyle='rgba(37,99,235,.05)'; ctx.fill();
+  ctx.setLineDash([5,6]); ctx.strokeStyle='#2563eb'; ctx.lineWidth=1.5; ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(x,y,P.stampR*V.s,0,7); ctx.fillStyle='rgba(240,124,42,.12)'; ctx.fill(); ctx.strokeStyle='#f07c2a'; ctx.lineWidth=2; ctx.stroke();
+}
+function drawBus(V,b,big,now){
+  const ctx=V.ctx, x=V.X(b.x), y=V.Y(b.y), r=big?18:15;
+  if(x<-30||y<-30||x>V.w+30||y>V.h+30) return;
+  if(b.state==='collecting'){ const ph=(now/1200)%1; ctx.beginPath(); ctx.arc(x,y,r+3+ph*12,0,7); ctx.strokeStyle=hexA(b.color,1-ph); ctx.lineWidth=2; ctx.stroke(); }
+  ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=6; ctx.shadowOffsetY=1.5;
+  ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fillStyle=b.color; ctx.fill(); ctx.shadowColor='transparent';
+  ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.stroke();
+  const g=r*1.15; glyph(ctx,BUS_BODY,x,y,g,'#fff'); glyph(ctx,BUS_WIN,x,y,g,b.color); glyph(ctx,BUS_LIGHT,x,y,g,b.color);
+  const bx=x+r*.78, by=y-r*.78;
+  ctx.beginPath(); ctx.arc(bx,by,8,0,7); ctx.fillStyle='#fff'; ctx.fill(); ctx.strokeStyle=b.color; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.font=`800 10px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=b.color; ctx.fillText(b.id,bx,by+.5);
+}
+function drawPlannedStops(V){
+  const ctx=V.ctx;
+  buses.forEach(b=>{ if(b.mode==='return') return; b.path.forEach(pt=>{ if(!pt.target) return;
+    const x=V.X(pt.x), y=V.Y(pt.y); if(x<-20||y<-20||x>V.w+20||y>V.h+20) return;
+    ctx.fillStyle='#fff'; ctx.fillRect(x-9,y-9,18,18); ctx.strokeStyle=b.color; ctx.lineWidth=2.5; ctx.strokeRect(x-9,y-9,18,18);
+    ctx.font=`800 10px ${FONT}`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=b.color; ctx.fillText(b.id,x,y+.5); }); });
+  topStops.forEach(st=>{ if(st.kind!=='plan') return;
+    const x=V.X(st.x), y=V.Y(st.y)-20, t=`停車予定 約${fmtMin(Math.max(1,Math.round(st.eta/60)))}後`;
+    ctx.font=`800 10.5px ${FONT}`; const w=ctx.measureText(t).width+10;
+    ctx.fillStyle='#e08a00'; ctx.fillRect(x-w/2,y-8,w,16); ctx.fillStyle='#fff'; ctx.fillText(t,x,y+.5); });
+}
+function drawStopTag(V,b,big){
+  if(!isStopped(b)) return;
+  const ctx=V.ctx, x=V.X(b.x), y=V.Y(b.y)+(big?30:26), t=`停車中 あと${stopLeft(b)}`;
+  ctx.font=`800 ${big?11:10}px ${FONT}`; const w=ctx.measureText(t).width+10;
+  ctx.fillStyle=b.color; ctx.fillRect(x-w/2,y-8,w,16);
+  ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(t,x,y+.5);
+}
+function drawMe(V,label,now){
+  const ctx=V.ctx, x=V.X(me.x), y=V.Y(me.y), ph=(now/1800)%1;
+  ctx.beginPath(); ctx.arc(x,y,6+ph*16,0,7); ctx.fillStyle=`rgba(37,99,235,${.3*(1-ph)})`; ctx.fill();
+  ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=6;
+  ctx.beginPath(); ctx.arc(x,y,8,0,7); ctx.fillStyle='#fff'; ctx.fill(); ctx.shadowColor='transparent';
+  ctx.beginPath(); ctx.arc(x,y,5.5,0,7); ctx.fillStyle='#2563eb'; ctx.fill();
+  if(label){
+    ctx.font=`700 11px ${FONT}`; const t='あなた（アプリ保持者）', w=ctx.measureText(t).width+14;
+    rr(ctx,x-w/2,y-34,w,20,6); ctx.fillStyle='#2563eb'; ctx.fill();
+    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(t,x,y-23.5);
+  }
+}
+function render(now){
+  // 左：運行管理マップ
+  LV.resize(); LV.step();
+  if(LV.w){
+    const c=LV.ctx; c.setTransform(LV.dpr,0,0,LV.dpr,0,0);
+    drawBase(LV,THEME.left,false); drawHeat(LV); drawSpots(LV,false); drawPeople(LV); drawRoutes(LV);
+    drawDepot(LV); drawBins(LV,false); drawRequests(LV); drawRadii(LV);
+    buses.forEach(b=>{ drawBus(LV,b,false,now); drawStopTag(LV,b,false); }); drawMe(LV,true,now); drawHotLabels(LV);
+  }
+  // 右：スマホアプリの地図
+  PV.resize();
+  if(PV.w){
+    if(follow){ PV.cx+=(me.x-PV.cx)*.35; PV.cy+=(me.y-PV.cy)*.35; }
+    const c=PV.ctx; c.setTransform(PV.dpr,0,0,PV.dpr,0,0);
+    drawBase(PV,THEME.phone,true); drawSpots(PV,true); drawPlannedStops(PV); drawBins(PV,true); drawRequests(PV); drawRadii(PV);
+    buses.forEach(b=>{ drawBus(PV,b,true,now); drawStopTag(PV,b,true); }); drawMe(PV,false,now);
+  }
+}
+function fitLeft(){
+  LV.resize();
+  const a=XY(35.047,135.668), b=XY(34.963,135.802), pad=(typeof panelPad==='function')?panelPad():330;
+  const aw=LV.w-pad-20, ah=LV.h-30;
+  LV.s=Math.min(aw/(b.x-a.x), ah/(b.y-a.y));
+  LV.cx=(a.x+b.x)/2-((pad+aw/2)-LV.w/2)/LV.s; LV.cy=(a.y+b.y)/2;
 }
 
-/* --- 描画 --- */
-const truckSVG=(t,k,sz)=>`<g data-k="t${k}" transform="translate(${t.x.toFixed(1)} ${t.y.toFixed(1)})" style="cursor:pointer">${t.st==='dwell'?`<circle r="${sz*1.6}" fill="${TC[k]}" opacity=".18"/>`:''}<rect x="${-sz}" y="${-sz*.66}" width="${sz*2}" height="${sz*1.32}" rx="5" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><text y="${sz*.3}" text-anchor="middle" fill="#fff" font-size="${sz*.9}" font-weight="900">${k+1}</text></g>`;
-const binSVG=(b,i,sz)=>`<g data-k="b${i}" transform="translate(${b.x} ${b.y})" style="cursor:pointer"><rect x="${-sz/2}" y="${-sz/2}" width="${sz}" height="${sz}" rx="3" fill="var(--ink)" stroke="#fff" stroke-width="2"/><path d="M${-sz/4} ${-sz/5}h${sz/2}M${-sz/6} ${-sz/5}v${sz/2.4}M${sz/6} ${-sz/5}v${sz/2.4}" stroke="#fff" stroke-width="2"/></g>`;
-function path(t){const pts=[[t.x,t.y]];let c={x:t.x,y:t.y};for(const i of t.route){const p=P[i];pts.push([p.x,c.y],[p.x,p.y]);c=p}return pts.map(p=>p.map(v=>v.toFixed(0)).join(',')).join(' ')}
-
-function drawU(){
-  const vx=Math.max(0,Math.min(440,S.me.x-280));
-  $('#umap g').setAttribute('transform',`translate(${-vx} 0)`);
-  const l=L();let h='';
-  S.tr.forEach((t,k)=>{if(t.tg!=null){const p=P[t.tg],m=Math.max(1,Math.round(man(t,p)*M/250));
-    h+=`<g data-k="p${t.tg}" style="cursor:pointer"><path d="M${p.x} ${p.y} l-11 -26 h22 z" fill="${TC[k]}"/><circle cx="${p.x}" cy="${p.y-30}" r="14" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><rect x="${p.x+16}" y="${p.y-46}" width="${t.st==='dwell'?66:76}" height="26" rx="6" fill="var(--card)" stroke="${TC[k]}"/><text x="${p.x+22}" y="${p.y-27}" font-size="17" font-weight="700" fill="${TC[k]}">${t.st==='dwell'?'停車中':m+l.min}</text></g>`}});
-  BINS.forEach((b,i)=>h+=binSVG(b,i,22));
-  S.req.forEach(q=>{if(!q.my)h+=`<circle cx="${q.x}" cy="${q.y}" r="4" fill="${TYC[q.ty]}" opacity=".5"/>`});
-  S.tr.forEach((t,k)=>h+=truckSVG(t,k,20));
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="${ALERT}" fill="var(--ai)" fill-opacity=".07" stroke="var(--ai)" stroke-dasharray="6 6"/>`;
-  if(S.my)h+=`<g transform="translate(${S.my.x} ${S.my.y})"><path d="M0 0 l-10 -22 a12 12 0 1 1 20 0z" fill="${TYC[S.my.ty]}" stroke="#fff" stroke-width="2"/></g>`;
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="11" fill="var(--ai)" stroke="#fff" stroke-width="4"/>`;
-  $('#ud').innerHTML=h;
-  const near=S.tr.some(t=>t.st==='dwell'&&dist(S.me,t)<ALERT);
-  $('#dump').disabled=!(near&&S.my);
-  if(S.my){const k=nearestTo(S.my);if(k!=null){const t=S.tr[k];$('#ust').textContent=l.coming(TN[S.lang][k],Math.max(1,Math.round((man(t,P[t.tg])+man(P[t.tg],S.my))*M/250)))}}
+/* =========================================================
+   人の分布（道路上を歩く）
+   ========================================================= */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function randomizeCrowd(silent){
+  spots.forEach(s=>s.intensity=Math.random()*0.14);
+  shuffle(spots.map((_,i)=>i)).slice(0,P.hotCount).forEach(i=>spots[i].intensity=0.5+Math.random()*0.5);
+  regenPeople();
+  if(!silent){
+    const hot=spots.filter(s=>s.intensity>0.5).sort((a,b)=>b.intensity-a.intensity).map(s=>s.name);
+    log(`<b>人の分布を更新</b>：混雑エリア ${hot.join('・')}`);
+  }
+  planAll(silent?null:'crowd');
 }
-function nearestTo(q){let b=null,bd=1e9;S.tr.forEach((t,k)=>{if(t.tg==null)return;const d=dist(P[t.tg],q);if(d<bd){bd=d;b=k}});return b}
-
-function drawO(){
-  let h='';
-  S.req.forEach(q=>h+=`<circle cx="${q.x}" cy="${q.y}" r="75" fill="url(#heat)"/>`);
-  S.tr.forEach((t,k)=>{if(t.route.length&&t.st!=='dwell')h+=`<polyline points="${path(t)}" fill="none" stroke="${TC[k]}" stroke-width="5" stroke-dasharray="10 8" stroke-linejoin="round" opacity=".85"/>`});
-  const mx=Math.max(1,...S.sc.map(s=>s.s));
-  P.forEach((p,i)=>{const s=S.sc[i],r=10+12*s.s/mx;h+=`<circle cx="${p.x}" cy="${p.y}" r="${r.toFixed(1)}" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/><text x="${p.x}" y="${p.y+6}" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${i+1}</text><text x="${p.x+r+4}" y="${i===2||i===3?p.y+r+18:p.y-8}" font-size="17" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="4">${esc(p.n.ja)}</text>`});
-  S.req.forEach(q=>h+=`<circle cx="${q.x.toFixed(0)}" cy="${q.y.toFixed(0)}" r="${q.my?9:5}" fill="${TYC[q.ty]}" stroke="#fff" stroke-width="1.5"/>`);
-  BINS.forEach((b,i)=>h+=binSVG(b,i,18));
-  S.tr.forEach((t,k)=>h+=truckSVG(t,k,17));
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="9" fill="var(--ai)" stroke="#fff" stroke-width="3"/>`;
-  $('#od').innerHTML=h;
+function spawnPerson(cx,cy,sig,spot,lim){
+  const s=snapRoad({x:cx+gauss()*sig, y:cy+gauss()*sig});
+  return {e:s.e,t:s.t,x:s.x,y:s.y,dir:Math.random()<.5?1:-1,v:.7+Math.random()*.8,ax:cx,ay:cy,lim,app:Math.random()*100<P.appRate,spot};
 }
-let rkT=0;
-function drawPanel(){
-  $('#clk').textContent=hm(S.simT);
-  $('#k1').textContent=S.req.length;$('#k2').textContent=S.col;
-  $('#k3').textContent=S.waits.length?(S.waits.reduce((a,b)=>a+b,0)/S.waits.length).toFixed(1):'–';
-  const tg=new Set(S.tr.map(t=>t.tg));
-  const mx=Math.max(1,...S.sc.map(s=>s.s));
-  $('#rank').innerHTML=P.map((p,i)=>({p,i,s:S.sc[i]})).sort((a,b)=>b.s.s-a.s.s).map(o=>`<div class="rk${tg.has(o.i)?' tg':''}"><span>${o.i+1}. ${esc(o.p.n.ja)}</span><div class="b"><i style="width:${(o.s.r/mx*100).toFixed(1)}%;background:var(--shu)"></i><i style="width:${(o.s.f/mx*100).toFixed(1)}%;background:var(--ai)"></i></div><em>${o.s.s.toFixed(1)}</em></div>`).join('');
+function regenPeople(){
+  people=[];
+  spots.forEach(s=>{ const n=Math.round(s.intensity*P.peoplePer), sig=110+170*s.intensity;
+    for(let k=0;k<n;k++) people.push(spawnPerson(s.x,s.y,sig,s.i,sig*1.6+80)); });
+  const a=XY(35.045,135.725), b=XY(34.970,135.795);
+  for(let k=0;k<70;k++){ const x=a.x+Math.random()*(b.x-a.x), y=a.y+Math.random()*(b.y-a.y); people.push(spawnPerson(x,y,0,-1,900)); }
+  bins.forEach(b=>b.near=people.filter(p=>dist(p,b)<400).length);
 }
-function drawStamps(){$('#stamps').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<S.stamps%5||(S.stamps&&S.stamps%5===0)?'f':''}"></i>`).join('')}
-function applyLang(){
-  const l=L();$('#u-title').textContent=l.title;$('#hint').textContent=l.hint;$('#stl').textContent=l.stamps;$('#dump').textContent=l.dump;
-  $('#want').textContent=S.my?l.upd:l.want;
-  $('#types').innerHTML=l.types.map((t,i)=>`<button data-t="${i}" aria-pressed="${i===S.ty}">${esc(t)}</button>`).join('');
-  document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lang));
-  $('#info').classList.remove('on');
+function movePeople(dt){
+  for(const p of people){
+    let rem=p.v*dt, guard=0;
+    while(rem>0 && guard++<4){
+      const E=edges[p.e], nt=p.t+p.dir*rem/E.len;
+      if(nt>=0 && nt<=1){ p.t=nt; rem=0; break; }
+      const end=nt>1?1:0; rem=Math.abs(nt-end)*E.len;
+      const n=end?E.b:E.a;
+      const opts=nodes[n].adj.filter(o=>o.e!==p.e && edges[o.e].main);
+      let pick;
+      if(!opts.length) pick={e:p.e};
+      else if(Math.hypot(nodes[n].x-p.ax,nodes[n].y-p.ay)>p.lim) pick=opts.reduce((a,o)=>Math.hypot(nodes[o.n].x-p.ax,nodes[o.n].y-p.ay)<Math.hypot(nodes[a.n].x-p.ax,nodes[a.n].y-p.ay)?o:a);
+      else pick=opts[Math.floor(Math.random()*opts.length)];
+      const NE=edges[pick.e]; p.e=pick.e;
+      if(NE.a===n){ p.t=0; p.dir=1; } else { p.t=1; p.dir=-1; }
+    }
+    const q=edgePos(p.e,p.t); p.x=q.x; p.y=q.y;
+  }
 }
 
-/* --- 操作 --- */
-$('#lang').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.lang=b.dataset.l;applyLang();if(!S.my)$('#ust').textContent=''});
-$('#types').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ty=+b.dataset.t;applyLang()});
-$('#want').addEventListener('click',()=>{
-  try{ac=ac||new AudioContext()}catch(e){}
-  if(S.my){S.my.x=S.me.x;S.my.y=S.me.y;S.my.ty=S.ty}
-  else{S.my={id:++S.rid,x:S.me.x,y:S.me.y,ty:S.ty,t:S.simT,my:true};S.req.push(S.my);log('観光客アプリから「捨てたい」登録（'+T.ja.types[S.ty]+'）')}
-  $('#ust').textContent=L().sent;applyLang();ai();
+/* =========================================================
+   優先度（スコア）とルート計画
+   ========================================================= */
+function scoreOf(t){
+  let n=0,a=0;
+  for(const p of people){ if(Math.abs(p.x-t.x)>350||Math.abs(p.y-t.y)>350) continue; if(dist(p,t)<350){ n++; if(p.app) a++; } }
+  if(S.share && dist(me,t)<350) a++;
+  let s=n+P.appWeight*a;
+  if(t.type==='bin') s+=40*t.ref.fill;
+  if(t.type==='req') s+=30+12*P.appWeight;
+  return {people:n,app:a,score:s};
+}
+function buildTargets(){
+  const T=[];
+  spots.forEach(s=>{ if(s.intensity>0.1) T.push({id:'s'+s.i,type:'spot',name:s.name,x:s.x,y:s.y,node:s.node,ref:s}); });
+  bins.forEach(b=>{ if(b.fill>0.75) T.push({id:'b'+b.name,type:'bin',name:b.name+'のゴミ箱',x:b.x,y:b.y,node:b.node,ref:b}); });
+  requests.forEach(r=>T.push({id:r.id,type:'req',name:'回収リクエスト地点',x:r.x,y:r.y,node:r.node,ref:r}));
+  T.forEach(t=>Object.assign(t,scoreOf(t)));
+  return T.filter(t=>t.score>=4 && !(cooldown[t.id]>simTime));
+}
+function pickBest(T,pos,claimed){
+  let best=null,bv=-1;
+  for(const t of T){ if(claimed.has(t.id)) continue; const v=t.score/(1+dist(pos,nodes[t.node])*1.25/1500); if(v>bv){bv=v;best=t;} }
+  return best;
+}
+function patrolTarget(){ const s=spots[Math.floor(Math.random()*spots.length)]; return {id:'p'+s.i,type:'patrol',name:s.name+'（巡回）',x:s.x,y:s.y,node:s.node,people:0,app:0,score:0}; }
+function busSources(b){
+  if(b.atNode!=null) return [{n:b.atNode,c:0}];
+  return [{n:b.fromN,c:dist(b,nodes[b.fromN])},{n:b.toN,c:dist(b,nodes[b.toN])}];
+}
+function pathTo(src,goal,mark){
+  const r=shortest(src,goal); if(!r) return null;
+  const pts=r.path.map(n=>({x:nodes[n].x,y:nodes[n].y,n}));
+  Object.assign(pts[pts.length-1],mark); return pts;
+}
+// keep=true のときは、いま向かっている目的地（route[0]）までの道順をそのまま残し、その先だけ作り直す
+function buildPath(b,keep){
+  let pts=[], src=busSources(b), fixed=[];
+  if(keep){
+    const i=b.path.findIndex(pt=>pt.target===b.route[0]);
+    if(i>=0){ pts=b.path.slice(0,i+1); src=[{n:b.route[0].node,c:0}]; fixed=[b.route[0]]; }
+  }
+  const rest=b.route.slice(fixed.length).filter(t=>{ const leg=pathTo(src,t.node,{target:t}); if(!leg) return false; pts=pts.concat(leg); src=[{n:t.node,c:0}]; return true; });
+  b.route=fixed.concat(rest);
+  b.path=pts;
+}
+// 走行中（目的地に向かって移動を始めた）バスかどうか
+const isLocked = b => b.mode!=='return' && b.state==='moving' && b.route[0] && b.path.some(pt=>pt.target===b.route[0]);
+
+/* =========================================================
+   バス
+   ========================================================= */
+function makeBus(id,node){
+  const n=nodes[node];
+  return {id,color:COLORS[(id-1)%COLORS.length],x:n.x,y:n.y,atNode:node,fromN:node,toN:node,state:'moving',mode:'patrol',path:[],route:[],load:0,timer:0,inR:false,etaN:false,eta:null,cur:null,stampN:false};
+}
+function setBusCount(n,initial){
+  while(buses.length<n){
+    const id=buses.length+1;
+    const b=makeBus(id, initial ? spots[(id*5)%spots.length].node : depot.node);
+    buses.push(b);
+    if(!initial) log(`${tag(b)} を回収拠点から出発させました`);
+  }
+  while(buses.length>n){ const b=buses.pop(); log(`${tag(b)} の運行を終了しました`); }
+  planAll(initial?null:'bus');
+  renderStamps();
+}
+const tag = b => `<b style="background:${b.color};color:#fff;padding:0 5px">${b.id}号車</b>`;
+function planAll(reason){
+  const T=buildTargets(), act=buses.filter(b=>b.mode!=='return'), claimed=new Set(), old={};
+  // 走行中のバスは、いまの目的地に着くまで行き先を変えない（その先の予定だけ組み直す）
+  act.forEach(b=>{
+    old[b.id]=b.route[0]&&b.route[0].id;
+    b._lock=isLocked(b);
+    if(b._lock){ b.route=[b.route[0]]; claimed.add(b.route[0].id); b._p=nodes[b.route[0].node]; }
+    else { b.route=[]; b._p={x:b.x,y:b.y}; }
+  });
+  for(let k=0;k<3;k++) for(const b of act){ if(b.route.length>k) continue; const t=pickBest(T,b._p,claimed); if(t){ claimed.add(t.id); b.route.push(t); b._p=nodes[t.node]; } }
+  act.forEach(b=>{
+    if(!b.route.length) b.route.push(patrolTarget());
+    buildPath(b,b._lock);
+    if(reason && b.route[0] && old[b.id]!==b.route[0].id) log(`${tag(b)} ルート変更 → ${b.route.map(t=>t.name).join(' → ')}`);
+  });
+}
+function replanOne(b){
+  const T=buildTargets(), claimed=new Set();
+  buses.forEach(o=>{ if(o!==b) o.route.forEach(t=>claimed.add(t.id)); });
+  const lock=isLocked(b);
+  b.route = lock ? [b.route[0]] : []; let pos = lock ? nodes[b.route[0].node] : {x:b.x,y:b.y};
+  if(lock) claimed.add(b.route[0].id);
+  while(b.route.length<3){ const t=pickBest(T,pos,claimed); if(!t) break; claimed.add(t.id); b.route.push(t); pos=nodes[t.node]; }
+  if(!b.route.length) b.route.push(patrolTarget());
+  buildPath(b,lock);
+}
+function goDepot(b){
+  b.mode='return'; b.route=[];
+  b.path=pathTo(busSources(b),depot.node,{depot:true})||[];
+  log(`${tag(b)} 満載（${Math.round(b.load)}kg）のため回収拠点へ`);
+}
+function arrive(b,t){
+  b.route.shift(); b.state='collecting'; b.cur=t;
+  let amt = t.type==='spot' ? 4+t.people*0.35 : t.type==='bin' ? 6+18*t.ref.fill : t.type==='req' ? 8 : 2;
+  amt=Math.round(Math.min(amt,P.capacity-b.load));
+  b.timer=P.stopTime*60;   // 停車時間（パラメータ・分）
+  b.load+=amt; collected+=amt;
+  if(t.type!=='req') cooldown[t.id]=simTime+900;
+  bins.forEach(x=>{ if(dist(x,b)<250) x.fill=0; });
+  if(t.type==='req'){
+    requests=requests.filter(r=>r.id!==t.id);
+    if(myReq && myReq.id===t.id){ myReq=null; updReqBtn(); notify('回収バスが到着しました',`${b.id}号車がリクエスト地点に到着しました。ゴミをお持ちください。`,'arrive',b); }
+  }
+  if(t.type!=='patrol') log(`${tag(b)} ${t.name}で回収中（+${amt}kg）`);
+}
+function moveBus(b,dt){
+  if(b.state==='collecting'||b.state==='unloading'){
+    b.timer-=dt; if(b.timer>0) return;
+    if(b.state==='unloading'){ b.load=0; b.mode='patrol'; b.state='moving'; log(`${tag(b)} 荷下ろし完了。巡回を再開`); replanOne(b); return; }
+    b.state='moving'; b.cur=null;
+    if(b.load>=P.capacity*0.9){ goDepot(b); return; }
+    if(b.route.length<2) replanOne(b); else buildPath(b);
+    return;
+  }
+  let rem=BUS_MS*dt;
+  while(rem>0 && b.path.length){
+    const nx=b.path[0];
+    if(b.atNode!=null && nx.n!==b.atNode){ b.fromN=b.atNode; b.toN=nx.n; }
+    const d=dist(b,nx);
+    if(d<=rem){
+      b.x=nx.x; b.y=nx.y; rem-=d; b.path.shift(); b.atNode=nx.n; b.fromN=b.toN=nx.n;
+      if(nx.target){ arrive(b,nx.target); return; }
+      if(nx.depot){ b.state='unloading'; b.timer=150; log(`${tag(b)} 回収拠点で荷下ろし中`); return; }
+    } else { const f=rem/d; b.x+=(nx.x-b.x)*f; b.y+=(nx.y-b.y)*f; rem=0; b.atNode=null; }
+  }
+  if(!b.path.length && b.state==='moving'){ if(b.mode==='return'){ b.state='unloading'; b.timer=150; } else replanOne(b); }
+}
+function statusText(b){
+  if(b.state==='unloading') return '回収拠点で荷下ろし中';
+  if(b.mode==='return') return '満載のため回収拠点へ移動中';
+  if(b.state==='collecting') return `${b.cur?b.cur.name.replace('（巡回）',''):''}で回収中`;
+  return `巡回中 → ${b.route[0]?b.route[0].name:'—'}`;
+}
+
+/* =========================================================
+   固定式ゴミ箱
+   ========================================================= */
+function setBinCount(n,quiet){
+  const prev={}; bins.forEach(b=>prev[b.name]=b.fill);
+  bins=BINS_DEF.slice(0,n).map(([name,lat,lng],i)=>{ const s=snapRoad(XY(lat,lng));
+    return {name,i,x:s.x,y:s.y,node:nearestNode(s),fill:prev[name]!=null?prev[name]:Math.random()*0.55,near:people.filter(p=>dist(p,s)<400).length}; });
+  if(!quiet){ log(`固定式ゴミ箱を ${n}ヶ所に変更`); planAll(null); }
+}
+
+/* =========================================================
+   自分（アプリ保持者）：WASDで道路に沿って移動
+   ========================================================= */
+let follow=true;
+function updMe(){
+  let best=null,bd=Infinity;
+  spots.concat(bins).forEach(s=>{ const d=dist(me,s); if(d<bd){bd=d;best=s;} });
+  $('#locName').textContent = best && bd<1500 ? best.name+' 付近' : '京都市内';
+  const E=edges[me.e]; $('#locRoad').textContent = roads[E.ri].name.replace('（嵐山方面）','');
+}
+const keys={w:false,a:false,s:false,d:false,shift:false};
+let keyMoved=false, replanT=null;
+const isTyping=()=>{ const a=document.activeElement; return a && (a.tagName==='TEXTAREA'||a.tagName==='SELECT'||(a.tagName==='INPUT'&&!['range','checkbox'].includes(a.type))); };
+function keyUI(){ document.querySelectorAll('#keyHint kbd').forEach(k=>k.classList.toggle('on',keys[k.dataset.k])); }
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(k==='shift') keys.shift=true;
+  if(k.length===1 && 'wasd'.includes(k) && !isTyping() && !e.ctrlKey && !e.metaKey){ keys[k]=true; e.preventDefault(); keyUI(); }
 });
-$('#dump').addEventListener('click',()=>{
-  if(!S.my)return;S.req=S.req.filter(q=>q!==S.my);S.waits.push((S.simT-S.my.t)/60);S.col++;S.my=null;S.stamps++;
-  $('#ust').textContent=S.stamps%5===0?L().coupon:L().thx;log('観光客が回収カーにゴミを投入（正しく分別・スタンプ付与）');applyLang();drawStamps();ai();
+window.addEventListener('keyup',e=>{
+  const k=e.key.toLowerCase();
+  if(k in keys){ keys[k]=false; keyUI(); }
+  if(!keys.w&&!keys.a&&!keys.s&&!keys.d&&keyMoved){ keyMoved=false; clearTimeout(replanT); replanT=setTimeout(()=>planAll(null),300); }
 });
-$('#umap').addEventListener('click',e=>{
-  const k=e.target.closest('[data-k]'),info=$('#info'),l=L();
-  if(k){const id=k.dataset.k,i=+id.slice(1);let h='';
-    if(id[0]==='t'){const t=S.tr[i];h=`<b>${esc(TN[S.lang][i])}</b>（${esc(l.truck)}）<br>${t.tg!=null?esc(l.next)+'：'+esc(pn(t.tg)):''}<br>${esc(l.sort)}`}
-    else if(id[0]==='b')h=`<b>${esc(BINS[i].n[S.lang])}</b><br>${esc(l.sort)}`;
-    else h=`<b>${esc(pn(i))}</b>（${esc(l.stop)}）<br>${esc(l.sort)}`;
-    info.innerHTML=h;info.classList.add('on');return}
-  info.classList.remove('on');
-  const svg=$('#umap'),pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
-  const g=pt.matrixTransform($('#umap g').getScreenCTM().inverse());
-  S.me={x:Math.max(10,Math.min(990,g.x)),y:Math.max(10,Math.min(690,g.y))};
-});
-$('#preset').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.preset=+b.dataset.p;document.querySelectorAll('#preset button').forEach(x=>x.setAttribute('aria-pressed',x===b));log('人流プリセットを「'+PN[S.preset]+'」に切替：需要予測を更新');ai()});
-$('#burst').addEventListener('click',()=>{for(let i=0;i<10;i++)gen();log('「捨てたい」リクエストが10件急増');ai()});
-$('#auto').addEventListener('click',e=>{S.auto=!S.auto;e.target.textContent='自動発生：'+(S.auto?'ON':'OFF');e.target.setAttribute('aria-pressed',S.auto)});
-$('#reset').addEventListener('click',()=>{init();applyLang();drawStamps();$('#ust').textContent=''});
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const v=b.id==='tb-u'?'u':'o';$('#main').dataset.v=v;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b))}));
-
-init();applyLang();drawStamps();
-let last=performance.now();
-function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;tick(dt);drawU();drawO();rkT+=dt;if(rkT>.25){rkT=0;drawPanel()}requestAnimationFrame(loop)}
-requestAnimationFrame(loop);
+window.addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; keyUI(); });
+function moveMe(dtR){
+  const ix=(keys.d?1:0)-(keys.a?1:0), iy=(keys.s?1:0)-(keys.w?1:0);
+  if(!ix&&!iy) return;
+  const il=Math.hypot(ix,iy), ux=ix/il, uy=iy/il;
+  let rem=P.moveSpeed*(keys.shift?2.5:1)*dtR, guard=0;
+  while(rem>0.01 && guard++<16){
+    const E=edges[me.e];
+    if(me.t<=1e-6 || me.t>=1-1e-6){
+      // 交差点：入力方向にいちばん近い道を選ぶ
+      const n = me.t<=1e-6 ? E.a : E.b;
+      let best=null, bd=0.35;
+      for(const o of nodes[n].adj){ if(!edges[o.e].main) continue; const L=edges[o.e].len, dx=(nodes[o.n].x-nodes[n].x)/L, dy=(nodes[o.n].y-nodes[n].y)/L, dd=dx*ux+dy*uy; if(dd>bd){bd=dd;best=o;} }
+      if(!best) break;
+      const NE=edges[best.e], sgn=NE.a===n?1:-1, step=Math.min(rem,NE.len);
+      me.e=best.e; me.t=(NE.a===n?0:1)+sgn*step/NE.len; rem-=step;
+    } else {
+      const A=nodes[E.a], B=nodes[E.b], ex=(B.x-A.x)/E.len, ey=(B.y-A.y)/E.len, dot=ex*ux+ey*uy;
+      const dir = Math.abs(dot)>=0.2 ? Math.sign(dot) : (me.t<0.5?-1:1);
+      const toEnd = dir>0 ? (1-me.t)*E.len : me.t*E.len;
+      if(rem<toEnd){ me.t+=dir*rem/E.len; rem=0; } else { me.t=dir>0?1:0; rem-=toEnd; }
+    }
+  }
+  setMe(me.e,me.t); follow=true; keyMoved=true; updMe();
+  // 左の地図からはみ出しそうならスクロール
+  const sx=LV.X(me.x), sy=LV.Y(me.y);
+  const lp=panelPad()+20; if(sx<lp) LV.cx-=(lp-sx)/LV.s; if(sx>LV.w-40) LV.cx+=(sx-LV.w+40)/LV.s;
+  if(sy<70) LV.cy-=(70-sy)/LV.s; if(sy>LV.h-40) LV.cy+=(sy-LV.h+40)/LV.s;
 }
+
+/* =========================================================
+   地図の操作（ドラッグ・ホイール・ツールチップ）
+   ========================================================= */
+const tip=$('#tip');
+let ldrag=null;
+$('#map').addEventListener('pointerdown',e=>{
+  const p=LV.local(e); LV.fly=null;
+  ldrag = Math.hypot(p.x-LV.X(me.x),p.y-LV.Y(me.y))<18 ? {type:'me'} : {type:'pan',x:p.x,y:p.y,cx:LV.cx,cy:LV.cy};
+  $('#map').setPointerCapture(e.pointerId); tip.style.display='none';
+});
+$('#map').addEventListener('pointermove',e=>{
+  const p=LV.local(e);
+  if(ldrag && ldrag.type==='pan'){ LV.cx=ldrag.cx-(p.x-ldrag.x)/LV.s; LV.cy=ldrag.cy-(p.y-ldrag.y)/LV.s; $('#map').style.cursor='grabbing'; return; }
+  if(ldrag && ldrag.type==='me'){ const s=snapRoad({x:LV.WX(p.x),y:LV.WY(p.y)}); setMe(s.e,s.t); follow=true; updMe(); return; }
+  hoverTip(p);
+});
+$('#map').addEventListener('pointerup',()=>{ if(ldrag&&ldrag.type==='me'){ planAll(null); log('利用者の現在地が変わりました'); } ldrag=null; $('#map').style.cursor=''; });
+$('#map').addEventListener('pointerleave',()=>{ tip.style.display='none'; });
+$('#map').addEventListener('wheel',e=>{ e.preventDefault(); const p=LV.local(e); LV.fly=null; LV.zoomAt(p.x,p.y,Math.exp(-e.deltaY*0.0009)); },{passive:false});
+$('#zin').onclick=()=>{ LV.fly=null; LV.zoomAt(LV.w/2,LV.h/2,1.4); };
+$('#zout').onclick=()=>{ LV.fly=null; LV.zoomAt(LV.w/2,LV.h/2,1/1.4); };
+$('#zfit').onclick=()=>{ const s=LV.s,cx=LV.cx,cy=LV.cy; fitLeft(); LV.fly={x:LV.cx,y:LV.cy,s:LV.s}; LV.s=s; LV.cx=cx; LV.cy=cy; };
+function hoverTip(p){
+  const near=(x,y,r)=>Math.hypot(LV.X(x)-p.x,LV.Y(y)-p.y)<r;
+  let html=null;
+  for(const b of buses) if(near(b.x,b.y,17)){ html=`<b>${b.id}号車</b>　${statusText(b)}<br>積載 ${Math.round(b.load)} / ${P.capacity}kg`; break; }
+  if(!html && near(me.x,me.y,14)) html='<b>あなた（アプリ保持者）</b><br>ドラッグ／WASDで道路に沿って移動';
+  if(!html) for(const b of bins) if(near(b.x,b.y,12)){ html=`<b>固定式ゴミ箱：${b.name}</b><br>満杯度 ${Math.round(b.fill*100)}%`; break; }
+  if(!html) for(const b of buses){ const i=b.route.findIndex(t=>near(nodes[t.node].x,nodes[t.node].y,10)); if(i>=0){ html=`${b.id}号車 ${i+1}番目：${b.route[i].name}`; break; } }
+  if(!html && near(depot.x,depot.y,15)) html=`<b>${depot.name}</b><br>満載のバスが荷下ろしに戻ります`;
+  if(!html) for(const r of requests) if(near(r.x,r.y-14,13)){ html='アプリからの回収リクエスト'; break; }
+  if(!html){ const w={x:LV.WX(p.x),y:LV.WY(p.y)};
+    for(const s of spots) if(s.intensity>0.1 && dist(w,s)<(240+480*s.intensity)*.6){ const t=scoreOf({x:s.x,y:s.y,type:'spot'}); html=`<b>${s.name}</b><br>人：${t.people}　アプリ利用者：${t.app}<br>優先度スコア：${Math.round(t.score)}`; break; } }
+  $('#map').style.cursor = near(me.x,me.y,18) ? 'move' : '';
+  if(!html){ tip.style.display='none'; return; }
+  tip.innerHTML=html; tip.style.display='block';
+  tip.style.left=Math.min(p.x+14,LV.w-tip.offsetWidth-6)+'px'; tip.style.top=Math.min(p.y+14,LV.h-tip.offsetHeight-6)+'px';
+}
+let pdrag=null;
+$('#pmap').addEventListener('pointerdown',e=>{ const p=PV.local(e); pdrag={x:p.x,y:p.y,cx:PV.cx,cy:PV.cy,moved:false}; $('#pmap').setPointerCapture(e.pointerId); });
+$('#pmap').addEventListener('pointermove',e=>{ if(!pdrag) return; const p=PV.local(e); if(Math.hypot(p.x-pdrag.x,p.y-pdrag.y)>3){ pdrag.moved=true; follow=false; } if(pdrag.moved){ PV.cx=pdrag.cx-(p.x-pdrag.x)/PV.s; PV.cy=pdrag.cy-(p.y-pdrag.y)/PV.s; } });
+$('#pmap').addEventListener('pointerup',()=>{ pdrag=null; });
+$('#pmap').addEventListener('wheel',e=>{ e.preventDefault(); const p=PV.local(e); PV.zoomAt(p.x,p.y,Math.exp(-e.deltaY*0.0009)); },{passive:false});
+$('#recenter').onclick=()=>{ follow=true; PV.s=0.42; };
+
+/* =========================================================
+   回収リクエスト
+   ========================================================= */
+function updReqBtn(){
+  const btn=$('#reqBtn');
+  btn.style.display = P.reqEnabled ? '' : 'none';
+  if(myReq){ btn.classList.add('on'); btn.textContent='リクエスト中（タップで取り消し）'; }
+  else { btn.classList.remove('on'); btn.textContent='この場所に回収バスをリクエスト'; }
+}
+function cancelReq(){
+  if(!myReq) return;
+  requests=requests.filter(r=>r!==myReq); myReq=null; updReqBtn(); planAll(null); log('回収リクエストが取り消されました');
+}
+$('#reqBtn').onclick=()=>{
+  if(!P.reqEnabled) return;
+  if(myReq){ cancelReq(); return; }
+  const r={id:'r'+(++reqSeq),x:me.x,y:me.y,node:nearestNode(me)};
+  requests.push(r); myReq=r; updReqBtn();
+  log('<b>📱 アプリから回収リクエスト</b>を受信');
+  planAll('req');
+  const b=buses.find(x=>x.route.some(t=>t.id===r.id));
+  if(b){
+    const i=b.route.findIndex(t=>t.id===r.id);
+    let len=0, prev={x:b.x,y:b.y};
+    for(const pt of b.path){ len+=dist(prev,pt); prev=pt; if(pt.target&&pt.target.id===r.id) break; }
+    notify('リクエストを受け付けました',`${b.id}号車が向かっています（${i===0?'次の行き先':(i+1)+'番目の行き先'}・約${Math.max(1,Math.round(len/BUS_MS/60))}分）。`,'req',b);
+  } else notify('リクエストを受け付けました','現在すべてのバスが拠点に戻っています。巡回再開後に向かいます。','req',null);
+};
+
+/* =========================================================
+   通知
+   ========================================================= */
+const BUS_SVG = c => `<svg width="16" height="16" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="#fff"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="${c}"/><circle cx="8" cy="14.6" r="1.3" fill="${c}"/><circle cx="16" cy="14.6" r="1.3" fill="${c}"/><rect x="6" y="18" width="3" height="3" rx="1" fill="#fff"/><rect x="15" y="18" width="3" height="3" rx="1" fill="#fff"/></svg>`;
+const hist=[], queue=[]; let showing=false, unread=0, curTab='map', actx=null;
+document.addEventListener('pointerdown',()=>{ if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } });
+function tone(freqs,type,gap,len,vol){
+  if(!actx||!S.sound) return;
+  const t0=actx.currentTime;
+  freqs.forEach((f,i)=>{ const o=actx.createOscillator(), g=actx.createGain(), t=t0+i*gap;
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+len);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+len+.05); });
+}
+const chime=()=>tone([880,1318],'sine',.15,.4,.22);
+const stampSound=()=>tone([523,659,784,1046],'triangle',.08,.3,.2);
+function notify(title,text,kind,bus,silent){
+  const item={t:fmtT(simTime),title,text,kind,busId:bus?bus.id:null,color:bus?bus.color:'#1f8a4c'};
+  hist.unshift(item); if(hist.length>60) hist.pop(); renderHist();
+  if(curTab!=='notif'){ unread++; updBadge(); }
+  log(`📱 通知：${title}`);
+  if(silent || (!S.notif && kind!=='test')) return;
+  queue.push(item); if(queue.length>3) queue.splice(0,queue.length-3);
+  pump();
+}
+function pump(){
+  if(showing||!queue.length) return;
+  const it=queue.shift(); showing=true;
+  $('#bTitle').textContent=it.title; $('#bText').textContent=it.text; $('#bTime').textContent=it.t;
+  $('#bIc').style.background=it.color; $('#bIc').innerHTML=BUS_SVG(it.color).replace('width="16" height="16"','width="22" height="22"');
+  const bn=$('#banner'); bn.dataset.bus=it.busId||''; bn.classList.add('show');
+  const ph=$('#phone'); ph.classList.remove('buzz'); void ph.offsetWidth; ph.classList.add('buzz');
+  chime();
+  setTimeout(()=>{ bn.classList.remove('show'); setTimeout(()=>{ showing=false; pump(); },380); },3800);
+}
+function focusBus(id){ const b=buses.find(x=>x.id==id); showTab('map'); if(b){ follow=false; PV.cx=b.x; PV.cy=b.y; } }
+$('#banner').onclick=()=>focusBus($('#banner').dataset.bus);
+function updBadge(){ const el=$('#badge'); el.textContent=unread>9?'9+':unread; el.style.display=unread?'grid':'none'; }
+function renderHist(){
+  const el=$('#nList');
+  if(!hist.length){ el.innerHTML='<div class="empty">まだ通知はありません。<br>近くに回収バスが停車するとお知らせします。</div>'; return; }
+  el.innerHTML=hist.map(h=>`<div class="ni"><div class="sic" style="background:${h.color}">${BUS_SVG(h.color)}</div><div style="flex:1;min-width:0"><b>${h.title}</b><p>${h.text}</p></div><time>${h.t}</time></div>`).join('');
+}
+// 移動中のバスにはゴミを捨てられないので、停車中のバスだけを通知する
+const isStopped = b => b.state==='collecting';
+const stopPlace = b => b.cur ? b.cur.name.replace('（巡回）','') : '';
+const stopLeft = b => fmtMin(Math.max(1,Math.ceil(b.timer/60)));
+function checkNotify(){
+  for(const b of buses){
+    const d=dist(me,b), ok=isStopped(b) && d<P.notifyR;
+    if(ok && !b.inR){ b.inR=true; notify(`${b.id}号車が近くに停車中です`,`現在地から約${fmtD(d)}・${stopPlace(b)}で、あと約${stopLeft(b)}停車します。ゴミをお持ちください。`,'near',b); }
+    else if(!isStopped(b) || d>P.notifyR*1.15) b.inR=false;
+  }
+}
+// 停車中のバスと、各バスのルート上の停車予定地点を、自分からの距離順に並べる
+// 表示状態：full（3件）/ min（最も近い1件）/ hidden（非表示）
+let topStops=[], stopView='full', stopPrev='full';
+function setStopView(v){
+  if(v==='hidden' && stopView!=='hidden') stopPrev=stopView;
+  stopView=v;
+  $('#stopSec').classList.toggle('hidden',v==='hidden');
+  $('.sheet').classList.toggle('stopHidden',v==='hidden');
+  $('#stopMin').textContent = v==='min' ? '展開 ▲' : '最小化 ▼';
+  $('#stopTitle').textContent = v==='min' ? 'いちばん近いバスの停車場所' : '近くでバスが止まる場所（停車中・停車予定）';
+  updUI();
+}
+$('#stopMin').onclick=()=>setStopView(stopView==='min'?'full':'min');
+$('#stopHide').onclick=()=>setStopView('hidden');
+$('#stopShow').onclick=()=>setStopView(stopPrev);
+document.querySelector('.sheet .grab').onclick=()=>{ if(stopView!=='hidden') setStopView(stopView==='min'?'full':'min'); };
+function nearStops(){
+  const L=[];
+  buses.forEach(b=>{
+    if(b.mode==='return'||b.state==='unloading') return;
+    if(isStopped(b)) L.push({kind:'now',b,x:b.x,y:b.y,place:stopPlace(b),left:b.timer,d:dist(me,b)});
+    let sec=isStopped(b)?b.timer:0, prev={x:b.x,y:b.y};
+    for(const pt of b.path){
+      sec+=dist(prev,pt)/BUS_MS; prev=pt;
+      if(pt.target){ L.push({kind:'plan',b,x:pt.x,y:pt.y,place:pt.target.name.replace('（巡回）',''),eta:sec,d:dist(me,pt)}); sec+=P.stopTime*60; }
+    }
+  });
+  const arr = x => x.kind==='now' ? 0 : x.eta;
+  return L.sort((a,b)=> (Math.round(a.d/10)-Math.round(b.d/10)) || (arr(a)-arr(b)));
+}
+// これから自分の近くで停車する予定（表示用）
+function nextStopNear(b){
+  if(b.mode==='return'||b.state==='unloading') return null;
+  let sec=isStopped(b)?b.timer:0, prev={x:b.x,y:b.y};
+  for(const pt of b.path){
+    sec+=dist(prev,pt)/BUS_MS; prev=pt;
+    if(pt.target){ if(dist(pt,me)<P.notifyR) return {sec,t:pt.target}; sec+=P.stopTime*60; }
+  }
+  return null;
+}
+
+/* =========================================================
+   スタンプラリー（近づくとボタンが出て、押すと獲得）
+   ========================================================= */
+const ST={points:0,total:0,card:[],cards:0,met:new Set(),last:{},redeemed:[]};
+const REWARDS=[
+  {id:'sticker',ic:'🏷️',name:'オリジナルステッカー',cost:30},
+  {id:'drink',ic:'🥤',name:'協力店のドリンク1杯無料券',cost:60},
+  {id:'bag',ic:'👜',name:'オリジナルエコバッグ',cost:100},
+  {id:'ticket',ic:'🎫',name:'協力施設の入館割引券',cost:150},
+  {id:'badge',ic:'📍',name:'限定ピンバッジ',cost:250}
+];
+const canStamp = b => isStopped(b) && dist(me,b)<=P.stampR && (ST.last[b.id]==null || simTime-ST.last[b.id]>=P.stampCd*60);
+function stampCandidate(){ let best=null,bd=Infinity; for(const b of buses){ if(!canStamp(b)) continue; const d=dist(me,b); if(d<bd){bd=d;best=b;} } return best; }
+let stampCand=null;
+const stampSub = b => (ST.met.has(b.id) ? '停車中のバスです（+10pt）' : '初めて会うバス！ボーナス+5pt') + `・あと${stopLeft(b)}`;
+function updStampBtn(){
+  const b=stampCandidate(), btn=$('#stampBtn');
+  buses.forEach(x=>{ if(!canStamp(x)) x.stampN=false; });
+  if(b && !b.stampN){ b.stampN=true; notify('スタンプを押せます！',`${b.id}号車が${stopPlace(b)}で停車中です。ボタンを押してスタンプをゲットしよう。`,'stampAvail',b); }
+  if(b && b===stampCand) $('#stampBtnS').textContent = stampSub(b);
+  if(b!==stampCand){
+    stampCand=b;
+    if(b){ btn.style.setProperty('--c',b.color); $('#stampBtnT').textContent=`${b.id}号車のスタンプを押す`;
+      $('#stampBtnS').textContent = stampSub(b); btn.classList.add('show'); }
+    else btn.classList.remove('show');
+  }
+}
+$('#stampBtn').onclick=()=>{
+  const b=stampCand; if(!b || !canStamp(b)) return;
+  ST.last[b.id]=simTime; giveStamp(b); stampCand=null; $('#stampBtn').classList.remove('show');
+};
+function giveStamp(b){
+  if(ST.card.length>=10) ST.card=[];
+  let pts=10; const notes=[];
+  if(!ST.met.has(b.id)){ ST.met.add(b.id); pts+=5; notes.push('初めて会ったバス +5'); }
+  ST.card.push({id:b.id,color:b.color,t:fmtT(simTime)});
+  let bonus=0; if(ST.card.length===10){ bonus=30; ST.cards++; }
+  ST.points+=pts+bonus; ST.total+=pts+bonus;
+  stampPop(b,pts,bonus,notes);
+  notify('スタンプを獲得しました！',`${b.id}号車のスタンプ +${pts}pt${notes.length?'（'+notes.join('・')+'）':''}${bonus?'。カード完成ボーナス +30pt！':''}`,'stamp',b,true);
+  renderStamps();
+}
+let popT=null;
+function stampPop(b,pts,bonus,notes){
+  const ring=$('#spRing'); ring.style.setProperty('--c',b.color);
+  $('#spBus').innerHTML=`<svg width="34" height="34" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="${b.color}"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="#fff"/><circle cx="8" cy="14.6" r="1.3" fill="#fff"/><circle cx="16" cy="14.6" r="1.3" fill="#fff"/><rect x="6" y="18" width="3" height="3" rx="1" fill="${b.color}"/><rect x="15" y="18" width="3" height="3" rx="1" fill="${b.color}"/></svg>`;
+  $('#spNum').textContent=b.id+'号車'; $('#spPt').textContent='+'+(pts+bonus)+'pt';
+  $('#spSub').textContent=bonus?'カード完成ボーナス込み':(notes[0]||fmtT(simTime));
+  const pop=$('#stampPop'); ring.style.animation='none'; void ring.offsetWidth; ring.style.animation='';
+  pop.classList.add('show'); stampSound();
+  clearTimeout(popT); popT=setTimeout(()=>pop.classList.remove('show'),1900);
+}
+$('#stampPop').onclick=()=>$('#stampPop').classList.remove('show');
+function renderStamps(){
+  $('#stPt').textContent=ST.points+' pt'; $('#ptPillV').textContent=ST.points;
+  const next=REWARDS.find(r=>r.cost>ST.points), full=ST.card.length>=10;
+  let slots='';
+  for(let i=0;i<10;i++){ const st=ST.card[i];
+    slots += st ? `<div class="slot on" style="--c:${st.color}"><div class="stp"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3" fill="${st.color}"/><rect x="6" y="5.5" width="12" height="5" rx="1" fill="#fff"/><rect x="6" y="18" width="3" height="3" rx="1" fill="${st.color}"/><rect x="15" y="18" width="3" height="3" rx="1" fill="${st.color}"/></svg><b>${st.id}号車</b><small>${st.t}</small></div></div>`
+                : `<div class="slot"><span>${i+1}</span></div>`; }
+  $('#stampBody').innerHTML=`
+    <div class="ptcard"><div class="ptl">保有ポイント</div><div class="ptv">${ST.points}<small>pt</small></div>
+      <div class="pts">累計 ${ST.total}pt ・ スタンプ ${(ST.cards-(full?1:0))*10+ST.card.length}個 ・ 完成カード ${ST.cards}枚</div>
+      <div class="ptnext">${next?`次の景品「${next.name}」まで あと ${next.cost-ST.points}pt`:'すべての景品と交換できます！'}</div>
+      <div class="ptbar"><i style="width:${next?Math.min(100,ST.points/next.cost*100):100}%"></i></div></div>
+    <div class="sect">スタンプカード<span>${full?ST.cards:ST.cards+1}枚目${full?'（完成！）':''}</span></div>
+    <div class="scard"><div class="sgrid">${slots}</div><div class="snote">${full?'カード完成！次のスタンプから新しいカードになります':'10個集めるとカード完成ボーナス +30pt'}</div></div>
+    <div class="sect">出会ったバス<span>${buses.filter(b=>ST.met.has(b.id)).length} / ${buses.length}台</span></div>
+    <div class="chips">${buses.map(b=>`<span class="chip${ST.met.has(b.id)?' on':''}" style="--c:${b.color}">${b.id}号車</span>`).join('')}</div>
+    <div class="sect">景品と交換</div>
+    ${REWARDS.map(r=>`<div class="rw"><div class="rwi">${r.ic}</div><div class="rwb"><b>${r.name}</b><small>${r.cost}pt</small></div>${ST.points>=r.cost?`<button class="rwbtn" data-id="${r.id}">交換する</button>`:`<span class="rwneed">あと${r.cost-ST.points}pt</span>`}</div>`).join('')}
+    ${ST.redeemed.length?'<div class="sect">交換済みのクーポン</div>'+ST.redeemed.map(x=>`<div class="rw done"><div class="rwi">${x.ic}</div><div class="rwb"><b>${x.name}</b><small>引換コード ${x.code}・${x.t}</small></div><span class="rwneed">交換済み</span></div>`).join(''):''}
+    <div class="howto"><b>スタンプのもらい方</b><br>停車中の回収バスの近く（${P.stampR}m以内）に行くと「スタンプを押す」ボタンが表示されます。ボタンを押すとスタンプ獲得！ゴミを捨てなくてもOKです。走行中のバスでは押せません。<br>1回 10pt・初めて会うバスは +5pt。同じバスからは${P.stampCd}分ごとにもらえます。</div>`;
+}
+$('#stampBody').addEventListener('click',e=>{
+  const btn=e.target.closest('.rwbtn'); if(!btn) return;
+  const r=REWARDS.find(x=>x.id===btn.dataset.id); if(!r||ST.points<r.cost) return;
+  ST.points-=r.cost;
+  const code='GB-'+Math.random().toString(36).slice(2,6).toUpperCase();
+  ST.redeemed.unshift({...r,code,t:fmtT(simTime)});
+  notify('景品と交換しました',`「${r.name}」と交換しました。引換コード：${code}`,'reward',null);
+  renderStamps();
+});
+$('#ptPill').onclick=()=>showTab('stamp');
+
+/* =========================================================
+   タブ・設定
+   ========================================================= */
+function showTab(t){
+  curTab=t;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));
+  document.querySelectorAll('.page').forEach(x=>x.classList.toggle('on',x.id==='pg-'+t));
+  if(t==='notif'){ unread=0; updBadge(); }
+}
+document.querySelectorAll('.tab').forEach(x=>x.onclick=()=>showTab(x.dataset.tab));
+$('#bellBtn').onclick=()=>showTab('notif');
+function bindSw(id,key,cb){ const el=$('#'+id); el.onclick=()=>{ S[key]=!S[key]; el.classList.toggle('on',S[key]); cb&&cb(); }; }
+bindSw('swNotif','notif'); bindSw('swSound','sound'); bindSw('swShare','share',()=>planAll(null));
+$('#testBtn').onclick=()=>notify('テスト通知','近くに回収バスが停車すると、このようにお知らせします。','test',buses[0]);
+
+/* =========================================================
+   左パネルのパラメータ
+   ========================================================= */
+function bindRange(id,fmt,onInput,onChange){
+  const el=$('#'+id), out=$('#'+id+'V');
+  const upd=()=>{ P[id]=+el.value; out.textContent=fmt(P[id]); };
+  el.addEventListener('input',()=>{ upd(); onInput&&onInput(); });
+  if(onChange) el.addEventListener('change',onChange);
+  upd();
+}
+bindRange('hotCount',v=>v+'ヶ所',null,()=>randomizeCrowd());
+bindRange('peoplePer',v=>v+'人',null,()=>{ regenPeople(); planAll('crowd'); });
+bindRange('appRate',v=>v+'%',null,()=>{ people.forEach(p=>p.app=Math.random()*100<P.appRate); planAll('weight'); });
+bindRange('busCount',v=>v+'台',null,()=>setBusCount(P.busCount));
+bindRange('speed',v=>'×'+v);
+bindRange('capacity',v=>v+'kg');
+bindRange('stopTime',v=>fmtMin(v));
+bindRange('binCount',v=>v+'ヶ所',null,()=>setBinCount(P.binCount));
+bindRange('moveSpeed',v=>v+' m/s');
+bindRange('stampR',v=>v+'m',null,()=>renderStamps());
+bindRange('stampCd',v=>v+'分',null,()=>renderStamps());
+bindRange('appWeight',v=>'×'+v,null,()=>{ log(`アプリ利用者の重みを ×${P.appWeight} に変更`); planAll('weight'); });
+$('#reqChk').onchange=e=>{ P.reqEnabled=e.target.checked; if(!P.reqEnabled) cancelReq(); updReqBtn(); log(`アプリの回収リクエスト機能を${P.reqEnabled?'オン':'オフ'}にしました`); };
+function setNotifyR(v){
+  P.notifyR=v; $('#notifyR').value=v; $('#appNotifyR').value=v;
+  $('#notifyRV').textContent=v+'m'; $('#appNotifyRV').textContent=v+'m'; $('#locR').textContent='通知範囲 '+v+'m';
+}
+$('#notifyR').addEventListener('input',e=>setNotifyR(+e.target.value));
+$('#appNotifyR').addEventListener('input',e=>setNotifyR(+e.target.value));
+$('#randBtn').onclick=()=>randomizeCrowd();
+let lastAuto=performance.now();
+$('#autoChk').onchange=()=>{ lastAuto=performance.now(); };
+$('#pauseBtn').onclick=()=>{ paused=!paused; $('#pauseBtn').textContent=paused?'再開':'一時停止'; $('#pauseBtn').classList.toggle('paused',paused); };
+const panelPad=()=>$('#mapWrap').classList.contains('noPanel')?20:330;
+$('#panelClose').onclick=()=>$('#mapWrap').classList.add('noPanel');
+$('#panelOpen').onclick=()=>$('#mapWrap').classList.remove('noPanel');
+$('#logClose').onclick=()=>$('#mapWrap').classList.add('noLog');
+$('#logOpen').onclick=()=>$('#mapWrap').classList.remove('noLog');
+$('#busList').addEventListener('click',e=>{
+  const r=e.target.closest('.brow'); if(!r) return;
+  const b=buses.find(x=>x.id==r.dataset.id); if(b) LV.fly={x:b.x-160/Math.max(LV.s,0.35),y:b.y,s:Math.max(LV.s,0.35)};
+});
+function log(html){
+  const el=$('#log'), d=document.createElement('div');
+  d.innerHTML=`<time>${fmtT(simTime)}</time>${html}`;
+  el.prepend(d); while(el.children.length>60) el.lastChild.remove();
+}
+
+/* =========================================================
+   文字情報の更新（1秒に4回）
+   ========================================================= */
+function updUI(){
+  $('#stTime').textContent=fmtT(simTime); $('#pClock').textContent=fmtT(simTime);
+  $('#stPeople').textContent=people.length;
+  $('#stApp').textContent=people.filter(p=>p.app).length+1;
+  $('#stBus').textContent=buses.length+'台';
+  $('#stKg').textContent=Math.round(collected).toLocaleString()+' kg';
+  $('#busList').innerHTML=buses.map(b=>{ const pct=Math.round(b.load/P.capacity*100);
+    return `<div class="brow" data-id="${b.id}"><span class="dot" style="background:${b.color}"></span><b>${b.id}号車</b><span class="st">${statusText(b)}</span>
+      <div class="lb"><div class="lbar"><i style="width:${pct}%;background:${pct>85?'#d9412b':b.color}"></i></div><span class="lv">${Math.round(b.load)}/${P.capacity}kg</span></div></div>`; }).join('');
+  updStampBtn();
+  // 近くでバスが止まる場所：いま停車中のバス ＋ これから停車する予定の地点
+  topStops = stopView==='hidden' ? [] : nearStops().slice(0, stopView==='min' ? 1 : 3);   // 距離→到着までの時間の順
+  $('#stopList').innerHTML = topStops.length ? topStops.map(st=>{
+    const now=st.kind==='now';
+    const sub = now ? `${st.b.id}号車・あと約${fmtMin(Math.max(1,Math.ceil(st.left/60)))}停車`
+                    : `${st.b.id}号車・約${fmtMin(Math.max(1,Math.round(st.eta/60)))}後に到着（${fmtMin(P.stopTime)}停車）`;
+    return `<div class="stoprow"><div class="sno" style="background:${st.b.color}">${st.b.id}</div>
+      <div style="min-width:0;flex:1"><div class="sv"><span class="stag ${now?'now':'plan'}">${now?'停車中':'停車予定'}</span>${st.place}</div><div class="ss">${sub}</div></div>
+      <div class="sr"><div class="sbig2">${fmtD(st.d)}</div><div class="ss">徒歩約${Math.max(1,Math.round(st.d/80))}分</div></div></div>`;
+  }).join('') : '<div class="ss" style="padding:8px 0">停車中・停車予定のバスはありません</div>';
+  let nb=null,nd=Infinity; bins.forEach(b=>{ const d=dist(me,b); if(d<nd){nd=d;nb=b;} });
+  if(nb){
+    $('#sBinName').textContent=nb.name; const f=Math.round(nb.fill*100);
+    $('#sBinFill').textContent=`満杯度 ${f}%・`+(f<50?'空きあり':f<80?'やや混雑':'満杯に近い');
+    $('#sBinSvg').style.color=['#1f8a4c','#e8a317','#d9412b'][lvl(nb.fill)];
+    $('#sBinDist').textContent=fmtD(nd); $('#sBinWalk').textContent=`徒歩約${Math.max(1,Math.round(nd/80))}分`;
+  } else {
+    $('#sBinName').textContent='設置されていません'; $('#sBinFill').textContent='回収バスをご利用ください';
+    $('#sBinDist').textContent='—'; $('#sBinWalk').textContent=''; $('#sBinSvg').style.color='#b6bdb8';
+  }
+}
+
+/* =========================================================
+   メインループ
+   ========================================================= */
+let last=performance.now(), lastUI=0;
+function frame(now){
+  const dtR=Math.min(0.1,(now-last)/1000); last=now;
+  moveMe(dtR);
+  if(!paused){
+    const dt=dtR*P.speed; simTime+=dt;
+    buses.forEach(b=>moveBus(b,dt));
+    movePeople(dt);
+    bins.forEach(b=>{ b.fill=Math.min(1,b.fill+dt*(0.00006+b.near*0.000005)); });
+    checkNotify();
+    if($('#autoChk').checked && now-lastAuto>+$('#autoSel').value*1000){ lastAuto=now; randomizeCrowd(); }
+  } else lastAuto+=dtR*1000;
+  render(now);
+  if(now-lastUI>250){ lastUI=now; updUI(); }
+  requestAnimationFrame(frame);
+}
+
+function fitPhone(){
+  const r=$('#right'), s=Math.min(1,(r.clientHeight-50)/844,(r.clientWidth-30)/390);
+  $('#phone').style.transform=`scale(${s})`;
+}
+window.addEventListener('resize',fitPhone);
+
+/* 起動 */
+fitPhone(); fitLeft();
+setBinCount(P.binCount,true);
+randomizeCrowd(true);
+setBusCount(P.busCount,true);
+setNotifyR(P.notifyR);
+updMe(); updReqBtn(); renderStamps();
+log('シミュレーションを開始しました');
+requestAnimationFrame(frame);
+})();
+
 </script>
 </body>
 </html>
