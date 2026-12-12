@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>めぐるゴミ箱</title>
+<meta name="claude:search" content="京都・東山エリアを舞台にした、移動式ゴミ箱（回収カー）のオンデマンド配車デモWebアプリ。観光客画面で『今ゴミを捨てたい』を登録すると、運営画面のAIがリクエストと人流予測から停車ポケットと巡回ルートを再計算し、回収カーが近づくと接近アラートが出る。和モダンな配色の地図アプリ風プロトタイプ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f0e8,#14120f);--ink:light-dark(#1d1b18,#efe9de);--sub:light-dark(#6b645a,#a89f92);--card:light-dark(#fffdf8,#1e1b17);--line:light-dark(#ddd5c6,#38322a);--shu:#d23f2a;--ai:light-dark(#2b5ea8,#7fa8e6);--land:light-dark(#e8e1d2,#221f1a);--road:light-dark(#fffdf8,#3a342c);--river:light-dark(#a9cbdc,#28475a);--park:light-dark(#cfdcb8,#2a3424)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px}
+button:focus-visible{outline:3px solid var(--ai);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--shu);color:#fff}
+.hd{max-width:1240px;margin:auto;padding:18px 20px 16px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
+header h1{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.05;font-weight:900}
+header p{margin:6px 0 0;font-size:15px;opacity:.92}
+.clock{font-size:15px;text-align:right}
+.clock b{display:block;font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+.tabs{display:none;max-width:1240px;margin:auto;padding:0 20px;gap:6px}
+.tabs button{background:transparent;color:#fff;border-radius:10px 10px 0 0;padding:0 18px;font-weight:700;opacity:.75}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+@media(max-width:899px){.tabs{display:flex}}
+</style>
+<header>
+  <div class="hd">
+    <div>
+      <h1>めぐるゴミ箱</h1>
+      <p>AI需要予測 × オンデマンド移動式ゴミ箱 — 京都・東山エリアのデモ</p>
+    </div>
+    <div class="clock">シミュレーション時刻<b id="clk">14:00</b></div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tb-u" aria-selected="true">観光客アプリ</button>
+    <button role="tab" id="tb-o" aria-selected="false">運営・AI画面</button>
+  </div>
+</header>
+
+<style>
+main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:899px){main{grid-template-columns:minmax(0,1fr);padding:14px}main[data-v=u] #ops,main[data-v=o] #usr{display:none}}
+.lbl{font-size:14px;color:var(--sub);margin:0 0 8px}
+.phone{background:#111;border-radius:34px;padding:10px;box-shadow:0 18px 40px rgb(0 0 0/.18);max-width:400px;margin:auto}
+.scr{background:var(--card);border-radius:26px;overflow:hidden;position:relative}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px}
+.bar strong{font-size:17px}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px}
+.seg button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border-radius:8px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.mapw{position:relative;overflow:hidden}
+#umap{display:block;width:100%;aspect-ratio:560/640;background:var(--land);touch-action:manipulation}
+.alert{position:absolute;left:10px;right:10px;top:10px;background:var(--shu);color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;font-size:15px;line-height:1.4;box-shadow:0 8px 24px rgb(0 0 0/.25);transform:translateY(-140%);transition:transform .35s}
+.alert.on{transform:none;animation:shake .5s 2}
+.alert small{display:block;font-weight:500;opacity:.9;margin-top:2px}
+@keyframes shake{25%{translate:-4px}75%{translate:4px}}
+.info{position:absolute;left:10px;right:10px;bottom:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;display:none}
+.info.on{display:block}
+.hint{position:absolute;left:10px;bottom:10px;font-size:13px;background:rgb(0 0 0/.55);color:#fff;padding:3px 8px;border-radius:6px}
+.sheet{padding:14px 16px 18px;display:grid;gap:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:38px;padding:0 12px;font-size:14px;background:var(--bg);border:1px solid var(--line)}
+.chips button[aria-pressed=true]{border-color:var(--shu);color:var(--shu);font-weight:700}
+.big{background:var(--shu);color:#fff;font-weight:900;font-size:20px;min-height:58px;border-radius:14px}
+.big:active{transform:scale(.98)}
+.st{font-size:14px;color:var(--sub);min-height:22px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.stamps{display:flex;gap:5px}
+.stamps i{width:22px;height:22px;border-radius:50%;border:2px solid var(--shu);display:block}
+.stamps i.f{background:var(--shu)}
+.dump{background:var(--ink);color:var(--bg);font-weight:700;padding:0 14px;font-size:15px}
+.dump:disabled{opacity:.3;cursor:default}
+.note{font-size:13px;color:var(--sub);margin:10px 0 0;text-align:center}
+</style>
+<main id="main" data-v="u">
+<section id="usr">
+  <p class="lbl">観光客アプリ（QRから開くPWAを想定）</p>
+  <div class="phone"><div class="scr">
+    <div class="bar"><strong id="u-title">ゴミ箱マップ</strong>
+      <div class="seg" id="lang"><button data-l="ja" aria-pressed="true">日本語</button><button data-l="en" aria-pressed="false">EN</button><button data-l="zh" aria-pressed="false">中文</button></div>
+    </div>
+    <div class="mapw">
+      <svg id="umap" viewBox="0 0 560 640" aria-label="ゴミ箱マップ"></svg>
+      <div class="alert" id="alert" role="alert"></div>
+      <div class="hint" id="hint"></div>
+      <div class="info" id="info"></div>
+    </div>
+    <div class="sheet">
+      <div class="chips" id="types"></div>
+      <button class="big" id="want">今ゴミを捨てたい</button>
+      <div class="st" id="ust"></div>
+      <div class="row">
+        <div><div class="st" id="stl" style="min-height:0">スタンプ</div><div class="stamps" id="stamps"></div></div>
+        <button class="dump" id="dump" disabled>ここで捨てた</button>
+      </div>
+    </div>
+  </div></div>
+  <p class="note">地図・人流・リクエストはデモ用の仮データです</p>
+</section>
+
+<style>
+#ops{display:grid;gap:16px}
+.kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--sub)}
+@media(max-width:600px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl .seg{background:var(--card);border:1px solid var(--line)}
+.ctl>button{background:var(--card);border:1px solid var(--line);padding:0 14px;font-size:15px}
+.ctl>button.pri{background:var(--ai);color:#fff;border-color:var(--ai);font-weight:700}
+#omap{display:block;width:100%;aspect-ratio:1000/700;background:var(--land);border-radius:14px;border:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h2{font-size:17px;margin:0 0 10px}
+.rk{display:grid;grid-template-columns:10.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.rk .b{height:14px;background:var(--bg);border-radius:4px;display:flex;overflow:hidden}
+.rk .b i{display:block;height:100%}
+.rk em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.rk.tg span{font-weight:700}
+.lg{display:flex;gap:14px;font-size:13px;color:var(--sub);margin-top:8px;flex-wrap:wrap}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:280px;overflow:auto}
+#log li{padding:6px 0;border-bottom:1px solid var(--line)}
+#log time{color:var(--sub);margin-right:6px;font-variant-numeric:tabular-nums}
+</style>
+<section id="ops">
+  <p class="lbl" style="margin:0">運営・ドライバー画面 — AIが「捨てたい」リクエスト × 人流予測から停車ポケットとルートを再計算</p>
+  <div class="kpi">
+    <div><b id="k1">0</b><span>未対応リクエスト</span></div>
+    <div><b id="k2">0</b><span>回収済み</span></div>
+    <div><b id="k3">–</b><span>平均待ち（分）</span></div>
+    <div><b id="k4">2</b><span>稼働中の回収カー</span></div>
+  </div>
+  <div class="ctl">
+    <div class="seg" id="preset"><button data-p="0" aria-pressed="true">平日の昼</button><button data-p="1" aria-pressed="false">週末の夕方</button><button data-p="2" aria-pressed="false">雨の日</button></div>
+    <button class="pri" id="burst">リクエストを10件発生</button>
+    <button id="auto" aria-pressed="true">自動発生：ON</button>
+    <button id="reset">リセット</button>
+  </div>
+  <svg id="omap" viewBox="0 0 1000 700" aria-label="運営マップ"></svg>
+  <div class="two">
+    <div class="card">
+      <h2>停車ポケットのAIスコア</h2>
+      <div id="rank"></div>
+      <div class="lg"><span><i style="background:var(--shu)"></i>捨てたいリクエスト</span><span><i style="background:var(--ai)"></i>人流・需要予測</span></div>
+    </div>
+    <div class="card">
+      <h2>AI配車ログ</h2>
+      <ul id="log"></ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const SPEED=55, SIMX=20, ALERT=100, M=1.5; // 1単位=1.5m, 回収カー時速15km
+const P=[
+ {n:{ja:'河原町駅前',en:'Kawaramachi Sta.',zh:'河原町站前'},x:120,y:345,f:[.5,.9,.6]},
+ {n:{ja:'祇園四条駅前',en:'Gion-Shijo Sta.',zh:'祇园四条站前'},x:285,y:345,f:[.5,1,.6]},
+ {n:{ja:'花見小路 提携店前',en:'Hanamikoji',zh:'花见小路'},x:420,y:345,f:[.4,.9,.3]},
+ {n:{ja:'八坂神社 西楼門前',en:'Yasaka Shrine',zh:'八坂神社'},x:600,y:330,f:[.7,.8,.4]},
+ {n:{ja:'円山公園 駐車場',en:'Maruyama Park',zh:'圆山公园'},x:720,y:250,f:[.4,.5,.1]},
+ {n:{ja:'東山安井',en:'Higashiyama-Yasui',zh:'东山安井'},x:610,y:470,f:[.5,.6,.3]},
+ {n:{ja:'清水道バス停',en:'Kiyomizu-michi',zh:'清水道'},x:610,y:620,f:[.8,.6,.5]},
+ {n:{ja:'五条坂',en:'Gojozaka',zh:'五条坂'},x:760,y:672,f:[.6,.4,.3]}
+];
+const BINS=[{x:80,y:318,n:{ja:'河原町駅 固定ゴミ箱',en:'Kawaramachi Sta. bin',zh:'河原町站 垃圾箱'}},{x:265,y:318,n:{ja:'祇園四条駅 固定ゴミ箱',en:'Gion-Shijo Sta. bin',zh:'祇园四条站 垃圾箱'}}];
+const RATE=[.5,.9,.25];
+const TC=['#d23f2a','#2b5ea8'];
+const TYC=['#e08a1e','#2f8fb8','#7a6a58'];
+const T={
+ ja:{title:'ゴミ箱マップ',types:['食べ歩き容器','ペットボトル','燃えるゴミ'],want:'今ゴミを捨てたい',upd:'登録を更新',sent:'登録しました。AIが回収カーを手配中…',coming:(n,m)=>`${n}が向かっています（約${m}分）`,stamps:'スタンプ（5個で提携店クーポン）',dump:'ここで捨てた',hint:'地図をタップで現在地を移動',near:(m,p)=>`回収カーが半径150m圏内に接近中！`,nearS:(m,p)=>`あと約${m}分で「${p}」前に停車します`,stopS:p=>`いま「${p}」前に停車中です`,thx:'ありがとうございます！スタンプ+1',coupon:'クーポン獲得！提携店で10%オフ',truck:'回収カー',bin:'固定ゴミ箱',stop:'停車予定',sort:'分別：容器・ボトル・可燃（日/英/中 表示あり）',next:'次の停車',min:'分後'},
+ en:{title:'Trash Bin Map',types:['Food container','PET bottle','Burnable'],want:'I want to throw trash',upd:'Update request',sent:'Sent! AI is dispatching a truck…',coming:(n,m)=>`${n} is on the way (~${m} min)`,stamps:'Stamps (5 = partner shop coupon)',dump:'I threw it here',hint:'Tap the map to move your location',near:()=>'Trash truck within 150 m!',nearS:(m,p)=>`Stopping at ${p} in ~${m} min`,stopS:p=>`Now stopped at ${p}`,thx:'Thank you! +1 stamp',coupon:'Coupon earned! 10% off at partner shops',truck:'Trash truck',bin:'Fixed bin',stop:'Next stop',sort:'Sorting: containers / bottles / burnable (JA/EN/ZH)',next:'Next stop',min:' min'},
+ zh:{title:'垃圾箱地图',types:['小吃容器','塑料瓶','可燃垃圾'],want:'我现在想扔垃圾',upd:'更新请求',sent:'已登记！AI正在调度回收车…',coming:(n,m)=>`${n}正在赶来（约${m}分钟）`,stamps:'印章（集满5个换合作店优惠券）',dump:'已在这里扔掉',hint:'点击地图可移动当前位置',near:()=>'回收车已进入150米范围！',nearS:(m,p)=>`约${m}分钟后停在「${p}」`,stopS:p=>`正停靠在「${p}」`,thx:'谢谢！印章+1',coupon:'获得优惠券！合作店9折',truck:'回收车',bin:'固定垃圾箱',stop:'停靠预定',sort:'分类：容器・瓶子・可燃（日/英/中）',next:'下一站',min:'分钟'}
+};
+const TN={ja:['1号車','2号車'],en:['Truck 1','Truck 2'],zh:['1号车','2号车']};
+
+let S;
+function init(){
+  S={simT:14*3600,req:[],rid:0,me:{x:470,y:400},my:null,stamps:0,lang:S?S.lang:'ja',preset:S?S.preset:0,auto:S?S.auto:true,col:0,waits:[],logs:[],acc:0,aiAcc:0,ty:0,alerted:[false,false],
+    tr:[{x:100,y:690,tg:null,route:[],st:'move',dw:0},{x:880,y:60,tg:null,route:[],st:'move',dw:0}],sc:P.map(()=>({r:0,f:0,s:0}))};
+  P.forEach(p=>p.cool=0);
+  for(let i=0;i<6;i++)gen();
+  log('AI配車を開始しました（人流プリセット：'+PN[S.preset]+'）');
+  ai();
+}
+const PN=['平日の昼','週末の夕方','雨の日'];
+
+/* --- 地図ベース --- */
+const base=`
+<rect width="1000" height="700" fill="var(--land)"/>
+<path d="M690 170 Q760 150 800 200 L810 300 Q760 320 700 300 Z" fill="var(--park)"/>
+<path d="M820 560 Q900 520 980 560 L990 650 Q900 680 830 640 Z" fill="var(--park)" opacity=".7"/>
+<path d="M232 0 C226 150 240 300 228 450 C222 560 236 640 230 700" stroke="var(--river)" stroke-width="34" fill="none"/>
+<g stroke="var(--road)" stroke-linecap="round" fill="none">
+<path d="M0 300 H640" stroke-width="18"/><path d="M100 0 V700" stroke-width="14"/><path d="M640 0 V700" stroke-width="16"/>
+<path d="M0 685 H1000" stroke-width="16"/><path d="M420 300 V490" stroke-width="10"/><path d="M400 470 H700" stroke-width="10"/>
+<path d="M700 300 V470" stroke-width="9"/><path d="M640 480 L760 530 L860 590" stroke-width="9"/><path d="M640 640 L790 630 L900 600" stroke-width="10"/>
+<path d="M640 120 H860" stroke-width="10"/></g>
+<g font-size="17" fill="var(--sub)" font-family="inherit">
+<text x="10" y="290">四条通</text><text x="108" y="200" transform="rotate(90 108 200)">河原町通</text>
+<text x="650" y="90">東大路通</text><text x="236" y="160" transform="rotate(90 236 160)" fill="var(--ai)">鴨川</text>
+<text x="428" y="420">花見小路</text><text x="20" y="676">五条通</text><text x="720" y="520" transform="rotate(24 720 520)">二年坂・産寧坂</text>
+<text x="330" y="270">祇園</text><text x="712" y="190">円山公園</text><text x="712" y="400">高台寺</text></g>
+<g font-weight="700" font-size="19" fill="var(--ink)">
+<rect x="648" y="282" width="34" height="8" fill="var(--shu)"/><rect x="652" y="290" width="5" height="20" fill="var(--shu)"/><rect x="673" y="290" width="5" height="20" fill="var(--shu)"/><text x="690" y="306">八坂神社</text>
+<path d="M900 560 l20 -22 l20 22 z" fill="var(--shu)"/><rect x="906" y="560" width="28" height="22" fill="var(--shu)"/><text x="880" y="606">清水寺</text></g>
+<g fill="var(--ink)"><rect x="92" y="292" width="16" height="16" rx="3"/><rect x="242" y="292" width="16" height="16" rx="3"/></g>`;
+$('#umap').innerHTML=`<g transform="translate(-280 0)">${base}<g id="ud"></g></g>`;
+$('#omap').innerHTML=`<defs><radialGradient id="heat"><stop offset="0" stop-color="#d23f2a" stop-opacity=".38"/><stop offset="1" stop-color="#d23f2a" stop-opacity="0"/></radialGradient></defs>${base}<g id="od"></g>`;
+
+/* --- ユーティリティ --- */
+const gs=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const man=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const hm=t=>{const m=Math.floor(t/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const L=()=>T[S.lang];
+const pn=i=>P[i].n[S.lang];
+function log(m){S.logs.unshift({t:hm(S.simT),m});S.logs.length=Math.min(S.logs.length,40);drawLog()}
+function drawLog(){$('#log').innerHTML=S.logs.map(l=>`<li><time>${l.t}</time>${esc(l.m)}</li>`).join('')}
+
+function gen(){
+  const w=P.map(p=>p.f[S.preset]);let r=Math.random()*w.reduce((a,b)=>a+b),i=0;
+  while(r>w[i]){r-=w[i];i++}
+  const p=P[Math.min(i,P.length-1)];
+  S.req.push({id:++S.rid,x:Math.max(10,Math.min(990,p.x+gs()*65)),y:Math.max(10,Math.min(690,p.y+gs()*55)),ty:Math.random()<.5?0:Math.random()<.6?1:2,t:S.simT});
+}
+
+/* --- AI：スコアリングと配車 --- */
+function ai(){
+  const now=performance.now();
+  S.sc=P.map(p=>{let r=0;for(const q of S.req){const d=dist(q,p);r+=Math.exp(-d*d/(2*110*110))*(q.my?1.5:1)}
+    const f=p.f[S.preset]*2*(p.cool>now?.25:1);return {r,f,s:r+f}});
+  const taken=new Set(S.tr.filter(t=>t.st==='dwell').map(t=>t.tg));
+  S.tr.forEach((t,k)=>{
+    if(t.st==='dwell')return;
+    const val=i=>S.sc[i].s-man(t,P[i])/500;
+    const cand=P.map((_,i)=>i).filter(i=>!taken.has(i)).sort((a,b)=>val(b)-val(a));
+    if(!cand.length)return;
+    let best=cand[0];
+    if(t.tg!=null&&!taken.has(t.tg)&&val(t.tg)>val(best)-.4)best=t.tg;
+    if(best!==t.tg){
+      const c=S.req.filter(q=>dist(q,P[best])<150).length, f=P[best].f[S.preset];
+      log(`${TN.ja[k]}：${t.tg==null?'出動 →':'目的地を変更 '+P[t.tg].n.ja+' →'} ${P[best].n.ja}（周辺リクエスト${c}件・人流予測${f>.7?'高':f>.4?'中':'低'}・スコア${S.sc[best].s.toFixed(1)}）`);
+    }
+    t.tg=best;taken.add(best);
+    const rt=[best];let prev=P[best];
+    for(let j=0;j<2;j++){const n=P.map((_,i)=>i).filter(i=>!taken.has(i)&&!rt.includes(i)).sort((a,b)=>(S.sc[b].s-man(prev,P[b])/500)-(S.sc[a].s-man(prev,P[a])/500))[0];if(n==null)break;rt.push(n);prev=P[n]}
+    t.route=rt;
+  });
+}
+
+/* --- 進行 --- */
+function step(t,d){
+  const g=P[t.tg];
+  while(d>0){
+    if(Math.abs(g.x-t.x)>.5){const s=Math.min(d,Math.abs(g.x-t.x));t.x+=Math.sign(g.x-t.x)*s;d-=s}
+    else if(Math.abs(g.y-t.y)>.5){t.x=g.x;const s=Math.min(d,Math.abs(g.y-t.y));t.y+=Math.sign(g.y-t.y)*s;d-=s}
+    else{t.x=g.x;t.y=g.y;return true}
+  }
+  return Math.abs(g.x-t.x)<=.5&&Math.abs(g.y-t.y)<=.5;
+}
+function tick(dt){
+  S.simT+=dt*SIMX;
+  if(S.auto){S.acc+=dt*RATE[S.preset];while(S.acc>1){S.acc--;if(S.req.length<60){gen()}}}
+  S.tr.forEach((t,k)=>{
+    if(t.st==='move'&&t.tg!=null){
+      if(step(t,SPEED*dt)){
+        t.st='dwell';t.dw=6;const p=P[t.tg];p.cool=performance.now()+25000;
+        let n=0;S.req=S.req.filter(q=>{if(!q.my&&dist(q,p)<120){n++;S.waits.push((S.simT-q.t)/60);return false}return true});
+        S.col+=n;log(`${TN.ja[k]}：${p.n.ja}に停車・${n}件を回収`);
+      }
+    }else if(t.st==='dwell'){
+      t.dw-=dt;if(t.dw<=0){t.st='move';t.tg=null;ai()}
+    }
+    const d=dist(S.me,t);
+    if(d<ALERT&&!S.alerted[k]){S.alerted[k]=true;alertFor(t,k)}
+    else if(d>ALERT*1.3)S.alerted[k]=false;
+  });
+  S.aiAcc+=dt;if(S.aiAcc>1){S.aiAcc=0;ai()}
+}
+
+/* --- 接近アラート --- */
+let ac,ht;
+function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.5)}catch(e){}}
+function alertFor(t,k){
+  if(t.tg==null)return;
+  const l=L(),m=Math.max(1,Math.round(man(t,P[t.tg])*M/250));
+  const a=$('#alert');
+  a.innerHTML=`${esc(l.near())}<small>${esc(TN[S.lang][k])}・${t.st==='dwell'?esc(l.stopS(pn(t.tg))):esc(l.nearS(m,pn(t.tg)))}</small>`;
+  a.classList.remove('on');void a.offsetWidth;a.classList.add('on');
+  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  beep();clearTimeout(ht);ht=setTimeout(()=>a.classList.remove('on'),5500);
+}
+
+/* --- 描画 --- */
+const truckSVG=(t,k,sz)=>`<g data-k="t${k}" transform="translate(${t.x.toFixed(1)} ${t.y.toFixed(1)})" style="cursor:pointer">${t.st==='dwell'?`<circle r="${sz*1.6}" fill="${TC[k]}" opacity=".18"/>`:''}<rect x="${-sz}" y="${-sz*.66}" width="${sz*2}" height="${sz*1.32}" rx="5" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><text y="${sz*.3}" text-anchor="middle" fill="#fff" font-size="${sz*.9}" font-weight="900">${k+1}</text></g>`;
+const binSVG=(b,i,sz)=>`<g data-k="b${i}" transform="translate(${b.x} ${b.y})" style="cursor:pointer"><rect x="${-sz/2}" y="${-sz/2}" width="${sz}" height="${sz}" rx="3" fill="var(--ink)" stroke="#fff" stroke-width="2"/><path d="M${-sz/4} ${-sz/5}h${sz/2}M${-sz/6} ${-sz/5}v${sz/2.4}M${sz/6} ${-sz/5}v${sz/2.4}" stroke="#fff" stroke-width="2"/></g>`;
+function path(t){const pts=[[t.x,t.y]];let c={x:t.x,y:t.y};for(const i of t.route){const p=P[i];pts.push([p.x,c.y],[p.x,p.y]);c=p}return pts.map(p=>p.map(v=>v.toFixed(0)).join(',')).join(' ')}
+
+function drawU(){
+  const vx=Math.max(0,Math.min(440,S.me.x-280));
+  $('#umap g').setAttribute('transform',`translate(${-vx} 0)`);
+  const l=L();let h='';
+  S.tr.forEach((t,k)=>{if(t.tg!=null){const p=P[t.tg],m=Math.max(1,Math.round(man(t,p)*M/250));
+    h+=`<g data-k="p${t.tg}" style="cursor:pointer"><path d="M${p.x} ${p.y} l-11 -26 h22 z" fill="${TC[k]}"/><circle cx="${p.x}" cy="${p.y-30}" r="14" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><rect x="${p.x+16}" y="${p.y-46}" width="${t.st==='dwell'?66:76}" height="26" rx="6" fill="var(--card)" stroke="${TC[k]}"/><text x="${p.x+22}" y="${p.y-27}" font-size="17" font-weight="700" fill="${TC[k]}">${t.st==='dwell'?'停車中':m+l.min}</text></g>`}});
+  BINS.forEach((b,i)=>h+=binSVG(b,i,22));
+  S.req.forEach(q=>{if(!q.my)h+=`<circle cx="${q.x}" cy="${q.y}" r="4" fill="${TYC[q.ty]}" opacity=".5"/>`});
+  S.tr.forEach((t,k)=>h+=truckSVG(t,k,20));
+  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="${ALERT}" fill="var(--ai)" fill-opacity=".07" stroke="var(--ai)" stroke-dasharray="6 6"/>`;
+  if(S.my)h+=`<g transform="translate(${S.my.x} ${S.my.y})"><path d="M0 0 l-10 -22 a12 12 0 1 1 20 0z" fill="${TYC[S.my.ty]}" stroke="#fff" stroke-width="2"/></g>`;
+  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="11" fill="var(--ai)" stroke="#fff" stroke-width="4"/>`;
+  $('#ud').innerHTML=h;
+  const near=S.tr.some(t=>t.st==='dwell'&&dist(S.me,t)<ALERT);
+  $('#dump').disabled=!(near&&S.my);
+  if(S.my){const k=nearestTo(S.my);if(k!=null){const t=S.tr[k];$('#ust').textContent=l.coming(TN[S.lang][k],Math.max(1,Math.round((man(t,P[t.tg])+man(P[t.tg],S.my))*M/250)))}}
+}
+function nearestTo(q){let b=null,bd=1e9;S.tr.forEach((t,k)=>{if(t.tg==null)return;const d=dist(P[t.tg],q);if(d<bd){bd=d;b=k}});return b}
+
+function drawO(){
+  let h='';
+  S.req.forEach(q=>h+=`<circle cx="${q.x}" cy="${q.y}" r="75" fill="url(#heat)"/>`);
+  S.tr.forEach((t,k)=>{if(t.route.length&&t.st!=='dwell')h+=`<polyline points="${path(t)}" fill="none" stroke="${TC[k]}" stroke-width="5" stroke-dasharray="10 8" stroke-linejoin="round" opacity=".85"/>`});
+  const mx=Math.max(1,...S.sc.map(s=>s.s));
+  P.forEach((p,i)=>{const s=S.sc[i],r=10+12*s.s/mx;h+=`<circle cx="${p.x}" cy="${p.y}" r="${r.toFixed(1)}" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/><text x="${p.x}" y="${p.y+6}" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${i+1}</text><text x="${p.x+r+4}" y="${i===2||i===3?p.y+r+18:p.y-8}" font-size="17" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="4">${esc(p.n.ja)}</text>`});
+  S.req.forEach(q=>h+=`<circle cx="${q.x.toFixed(0)}" cy="${q.y.toFixed(0)}" r="${q.my?9:5}" fill="${TYC[q.ty]}" stroke="#fff" stroke-width="1.5"/>`);
+  BINS.forEach((b,i)=>h+=binSVG(b,i,18));
+  S.tr.forEach((t,k)=>h+=truckSVG(t,k,17));
+  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="9" fill="var(--ai)" stroke="#fff" stroke-width="3"/>`;
+  $('#od').innerHTML=h;
+}
+let rkT=0;
+function drawPanel(){
+  $('#clk').textContent=hm(S.simT);
+  $('#k1').textContent=S.req.length;$('#k2').textContent=S.col;
+  $('#k3').textContent=S.waits.length?(S.waits.reduce((a,b)=>a+b,0)/S.waits.length).toFixed(1):'–';
+  const tg=new Set(S.tr.map(t=>t.tg));
+  const mx=Math.max(1,...S.sc.map(s=>s.s));
+  $('#rank').innerHTML=P.map((p,i)=>({p,i,s:S.sc[i]})).sort((a,b)=>b.s.s-a.s.s).map(o=>`<div class="rk${tg.has(o.i)?' tg':''}"><span>${o.i+1}. ${esc(o.p.n.ja)}</span><div class="b"><i style="width:${(o.s.r/mx*100).toFixed(1)}%;background:var(--shu)"></i><i style="width:${(o.s.f/mx*100).toFixed(1)}%;background:var(--ai)"></i></div><em>${o.s.s.toFixed(1)}</em></div>`).join('');
+}
+function drawStamps(){$('#stamps').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<S.stamps%5||(S.stamps&&S.stamps%5===0)?'f':''}"></i>`).join('')}
+function applyLang(){
+  const l=L();$('#u-title').textContent=l.title;$('#hint').textContent=l.hint;$('#stl').textContent=l.stamps;$('#dump').textContent=l.dump;
+  $('#want').textContent=S.my?l.upd:l.want;
+  $('#types').innerHTML=l.types.map((t,i)=>`<button data-t="${i}" aria-pressed="${i===S.ty}">${esc(t)}</button>`).join('');
+  document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lang));
+  $('#info').classList.remove('on');
+}
+
+/* --- 操作 --- */
+$('#lang').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.lang=b.dataset.l;applyLang();if(!S.my)$('#ust').textContent=''});
+$('#types').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ty=+b.dataset.t;applyLang()});
+$('#want').addEventListener('click',()=>{
+  try{ac=ac||new AudioContext()}catch(e){}
+  if(S.my){S.my.x=S.me.x;S.my.y=S.me.y;S.my.ty=S.ty}
+  else{S.my={id:++S.rid,x:S.me.x,y:S.me.y,ty:S.ty,t:S.simT,my:true};S.req.push(S.my);log('観光客アプリから「捨てたい」登録（'+T.ja.types[S.ty]+'）')}
+  $('#ust').textContent=L().sent;applyLang();ai();
+});
+$('#dump').addEventListener('click',()=>{
+  if(!S.my)return;S.req=S.req.filter(q=>q!==S.my);S.waits.push((S.simT-S.my.t)/60);S.col++;S.my=null;S.stamps++;
+  $('#ust').textContent=S.stamps%5===0?L().coupon:L().thx;log('観光客が回収カーにゴミを投入（正しく分別・スタンプ付与）');applyLang();drawStamps();ai();
+});
+$('#umap').addEventListener('click',e=>{
+  const k=e.target.closest('[data-k]'),info=$('#info'),l=L();
+  if(k){const id=k.dataset.k,i=+id.slice(1);let h='';
+    if(id[0]==='t'){const t=S.tr[i];h=`<b>${esc(TN[S.lang][i])}</b>（${esc(l.truck)}）<br>${t.tg!=null?esc(l.next)+'：'+esc(pn(t.tg)):''}<br>${esc(l.sort)}`}
+    else if(id[0]==='b')h=`<b>${esc(BINS[i].n[S.lang])}</b><br>${esc(l.sort)}`;
+    else h=`<b>${esc(pn(i))}</b>（${esc(l.stop)}）<br>${esc(l.sort)}`;
+    info.innerHTML=h;info.classList.add('on');return}
+  info.classList.remove('on');
+  const svg=$('#umap'),pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const g=pt.matrixTransform($('#umap g').getScreenCTM().inverse());
+  S.me={x:Math.max(10,Math.min(990,g.x)),y:Math.max(10,Math.min(690,g.y))};
+});
+$('#preset').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.preset=+b.dataset.p;document.querySelectorAll('#preset button').forEach(x=>x.setAttribute('aria-pressed',x===b));log('人流プリセットを「'+PN[S.preset]+'」に切替：需要予測を更新');ai()});
+$('#burst').addEventListener('click',()=>{for(let i=0;i<10;i++)gen();log('「捨てたい」リクエストが10件急増');ai()});
+$('#auto').addEventListener('click',e=>{S.auto=!S.auto;e.target.textContent='自動発生：'+(S.auto?'ON':'OFF');e.target.setAttribute('aria-pressed',S.auto)});
+$('#reset').addEventListener('click',()=>{init();applyLang();drawStamps();$('#ust').textContent=''});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const v=b.id==='tb-u'?'u':'o';$('#main').dataset.v=v;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b))}));
+
+init();applyLang();drawStamps();
+let last=performance.now();
+function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;tick(dt);drawU();drawO();rkT+=dt;if(rkT>.25){rkT=0;drawPanel()}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
