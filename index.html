@@ -7,6 +7,7 @@
 <meta name="claude:search" content="京都・東山エリアを舞台にした、移動式ゴミ箱（回収カー）のオンデマンド配車デモWebアプリ。観光客画面で『今ゴミを捨てたい』を登録すると、運営画面のAIがリクエストと人流予測から停車ポケットと巡回ルートを再計算し、回収カーが近づくと接近アラートが出る。和モダンな配色の地図アプリ風プロトタイプ。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f0e8,#14120f);--ink:light-dark(#1d1b18,#efe9de);--sub:light-dark(#6b645a,#a89f92);--card:light-dark(#fffdf8,#1e1b17);--line:light-dark(#ddd5c6,#38322a);--shu:#d23f2a;--ai:light-dark(#2b5ea8,#7fa8e6);--land:light-dark(#e8e1d2,#221f1a);--road:light-dark(#fffdf8,#3a342c);--river:light-dark(#a9cbdc,#28475a);--park:light-dark(#cfdcb8,#2a3424)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -15,6 +16,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Got
 button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px}
 button:focus-visible{outline:3px solid var(--ai);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.leaflet-container{font:inherit;background:var(--land)}
+.leaflet-control-attribution{font-size:11px}
+.leaflet-image-layer [data-k]{pointer-events:auto}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85)}}
+:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.85)}
 </style>
 </head>
 <body>
@@ -57,7 +63,8 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
 .seg button{min-height:34px;padding:0 10px;font-size:13px;background:transparent;border-radius:8px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .mapw{position:relative;overflow:hidden}
-#umap{display:block;width:100%;aspect-ratio:560/640;background:var(--land);touch-action:manipulation}
+#umap{display:block;width:100%;aspect-ratio:560/640;background:var(--land)}
+.alert,.info,.hint{z-index:1000}
 .alert{position:absolute;left:10px;right:10px;top:10px;background:var(--shu);color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;font-size:15px;line-height:1.4;box-shadow:0 8px 24px rgb(0 0 0/.25);transform:translateY(-140%);transition:transform .35s}
 .alert.on{transform:none;animation:shake .5s 2}
 .alert small{display:block;font-weight:500;opacity:.9;margin-top:2px}
@@ -88,7 +95,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
       <div class="seg" id="lang"><button data-l="ja" aria-pressed="true">日本語</button><button data-l="en" aria-pressed="false">EN</button><button data-l="zh" aria-pressed="false">中文</button></div>
     </div>
     <div class="mapw">
-      <svg id="umap" viewBox="0 0 560 640" aria-label="ゴミ箱マップ"></svg>
+      <div id="umap" aria-label="ゴミ箱マップ"></div>
       <div class="alert" id="alert" role="alert"></div>
       <div class="hint" id="hint"></div>
       <div class="info" id="info"></div>
@@ -103,7 +110,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
       </div>
     </div>
   </div></div>
-  <p class="note">地図・人流・リクエストはデモ用の仮データです</p>
+  <p class="note">地図：地理院タイル／人流・リクエストはデモ用の仮データです</p>
 </section>
 
 <style>
@@ -117,7 +124,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
 .ctl .seg{background:var(--card);border:1px solid var(--line)}
 .ctl>button{background:var(--card);border:1px solid var(--line);padding:0 14px;font-size:15px}
 .ctl>button.pri{background:var(--ai);color:#fff;border-color:var(--ai);font-weight:700}
-#omap{display:block;width:100%;aspect-ratio:1000/700;background:var(--land);border-radius:14px;border:1px solid var(--line)}
+#omap{display:block;width:100%;aspect-ratio:4/3;background:var(--land);border-radius:14px;border:1px solid var(--line);overflow:hidden}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
@@ -147,7 +154,7 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
     <button id="auto" aria-pressed="true">自動発生：ON</button>
     <button id="reset">リセット</button>
   </div>
-  <svg id="omap" viewBox="0 0 1000 700" aria-label="運営マップ"></svg>
+  <div id="omap" aria-label="運営マップ"></div>
   <div class="two">
     <div class="card">
       <h2>停車ポケットのAIスコア</h2>
@@ -162,22 +169,32 @@ main{max-width:1240px;margin:auto;padding:20px;display:grid;grid-template-column
 </section>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const NS='http://www.w3.org/2000/svg';
 const SPEED=55, SIMX=20, ALERT=100, M=1.5; // 1単位=1.5m, 回収カー時速15km
+/* --- 緯度経度 ⇔ シミュレーション座標（北西角を原点、1単位=1.5m の平面） --- */
+const GEO={lat0:35.0068,lng0:135.7655,lat1:34.9925,lng1:135.7835};
+const MLAT=110950, MLNG=111320*Math.cos(35*Math.PI/180); // 1度あたりのメートル
+const toW=([lat,lng])=>({x:(lng-GEO.lng0)*MLNG/M,y:(GEO.lat0-lat)*MLAT/M});
+const toLL=({x,y})=>[GEO.lat0-y*M/MLAT,GEO.lng0+x*M/MLNG];
+const {x:W,y:H}=toW([GEO.lat1,GEO.lng1]);
+const cx=v=>Math.max(10,Math.min(W-10,v)), cy=v=>Math.max(10,Math.min(H-10,v));
 const P=[
- {n:{ja:'河原町駅前',en:'Kawaramachi Sta.',zh:'河原町站前'},x:120,y:345,f:[.5,.9,.6]},
- {n:{ja:'祇園四条駅前',en:'Gion-Shijo Sta.',zh:'祇园四条站前'},x:285,y:345,f:[.5,1,.6]},
- {n:{ja:'花見小路 提携店前',en:'Hanamikoji',zh:'花见小路'},x:420,y:345,f:[.4,.9,.3]},
- {n:{ja:'八坂神社 西楼門前',en:'Yasaka Shrine',zh:'八坂神社'},x:600,y:330,f:[.7,.8,.4]},
- {n:{ja:'円山公園 駐車場',en:'Maruyama Park',zh:'圆山公园'},x:720,y:250,f:[.4,.5,.1]},
- {n:{ja:'東山安井',en:'Higashiyama-Yasui',zh:'东山安井'},x:610,y:470,f:[.5,.6,.3]},
- {n:{ja:'清水道バス停',en:'Kiyomizu-michi',zh:'清水道'},x:610,y:620,f:[.8,.6,.5]},
- {n:{ja:'五条坂',en:'Gojozaka',zh:'五条坂'},x:760,y:672,f:[.6,.4,.3]}
+ {n:{ja:'河原町駅前',en:'Kawaramachi Sta.',zh:'河原町站前'},ll:[35.00376,135.76961],f:[.5,.9,.6]},
+ {n:{ja:'祇園四条駅前',en:'Gion-Shijo Sta.',zh:'祇园四条站前'},ll:[35.00380,135.77230],f:[.5,1,.6]},
+ {n:{ja:'花見小路 提携店前',en:'Hanamikoji',zh:'花见小路'},ll:[35.00375,135.77520],f:[.4,.9,.3]},
+ {n:{ja:'八坂神社 西楼門前',en:'Yasaka Shrine',zh:'八坂神社'},ll:[35.00373,135.77725],f:[.7,.8,.4]},
+ {n:{ja:'円山公園 駐車場',en:'Maruyama Park',zh:'圆山公园'},ll:[35.00453,135.77831],f:[.4,.5,.1]},
+ {n:{ja:'東山安井',en:'Higashiyama-Yasui',zh:'东山安井'},ll:[35.00020,135.77754],f:[.5,.6,.3]},
+ {n:{ja:'清水道バス停',en:'Kiyomizu-michi',zh:'清水道'},ll:[34.99809,135.77701],f:[.8,.6,.5]},
+ {n:{ja:'五条坂',en:'Gojozaka',zh:'五条坂'},ll:[34.99471,135.77714],f:[.6,.4,.3]}
 ];
-const BINS=[{x:80,y:318,n:{ja:'河原町駅 固定ゴミ箱',en:'Kawaramachi Sta. bin',zh:'河原町站 垃圾箱'}},{x:265,y:318,n:{ja:'祇園四条駅 固定ゴミ箱',en:'Gion-Shijo Sta. bin',zh:'祇园四条站 垃圾箱'}}];
+const BINS=[{ll:[35.00395,135.76930],n:{ja:'河原町駅 固定ゴミ箱',en:'Kawaramachi Sta. bin',zh:'河原町站 垃圾箱'}},{ll:[35.00350,135.77195],n:{ja:'祇園四条駅 固定ゴミ箱',en:'Gion-Shijo Sta. bin',zh:'祇园四条站 垃圾箱'}}];
+[...P,...BINS].forEach(p=>Object.assign(p,toW(p.ll)));
+const ME0=toW([35.00250,135.77520]), TR0=[toW([34.99580,135.76930]),toW([35.00620,135.77830])];
 const RATE=[.5,.9,.25];
 const TC=['#d23f2a','#2b5ea8'];
 const TYC=['#e08a1e','#2f8fb8','#7a6a58'];
@@ -190,8 +207,8 @@ const TN={ja:['1号車','2号車'],en:['Truck 1','Truck 2'],zh:['1号车','2号�
 
 let S;
 function init(){
-  S={simT:14*3600,req:[],rid:0,me:{x:470,y:400},my:null,stamps:0,lang:S?S.lang:'ja',preset:S?S.preset:0,auto:S?S.auto:true,col:0,waits:[],logs:[],acc:0,aiAcc:0,ty:0,alerted:[false,false],
-    tr:[{x:100,y:690,tg:null,route:[],st:'move',dw:0},{x:880,y:60,tg:null,route:[],st:'move',dw:0}],sc:P.map(()=>({r:0,f:0,s:0}))};
+  S={simT:14*3600,req:[],rid:0,me:{...ME0},my:null,stamps:0,lang:S?S.lang:'ja',preset:S?S.preset:0,auto:S?S.auto:true,col:0,waits:[],logs:[],acc:0,aiAcc:0,ty:0,alerted:[false,false],
+    tr:TR0.map(p=>({...p,tg:null,route:[],st:'move',dw:0})),sc:P.map(()=>({r:0,f:0,s:0}))};
   P.forEach(p=>p.cool=0);
   for(let i=0;i<6;i++)gen();
   log('AI配車を開始しました（人流プリセット：'+PN[S.preset]+'）');
@@ -199,28 +216,28 @@ function init(){
 }
 const PN=['平日の昼','週末の夕方','雨の日'];
 
-/* --- 地図ベース --- */
-const base=`
-<rect width="1000" height="700" fill="var(--land)"/>
-<path d="M690 170 Q760 150 800 200 L810 300 Q760 320 700 300 Z" fill="var(--park)"/>
-<path d="M820 560 Q900 520 980 560 L990 650 Q900 680 830 640 Z" fill="var(--park)" opacity=".7"/>
-<path d="M232 0 C226 150 240 300 228 450 C222 560 236 640 230 700" stroke="var(--river)" stroke-width="34" fill="none"/>
-<g stroke="var(--road)" stroke-linecap="round" fill="none">
-<path d="M0 300 H640" stroke-width="18"/><path d="M100 0 V700" stroke-width="14"/><path d="M640 0 V700" stroke-width="16"/>
-<path d="M0 685 H1000" stroke-width="16"/><path d="M420 300 V490" stroke-width="10"/><path d="M400 470 H700" stroke-width="10"/>
-<path d="M700 300 V470" stroke-width="9"/><path d="M640 480 L760 530 L860 590" stroke-width="9"/><path d="M640 640 L790 630 L900 600" stroke-width="10"/>
-<path d="M640 120 H860" stroke-width="10"/></g>
-<g font-size="17" fill="var(--sub)" font-family="inherit">
-<text x="10" y="290">四条通</text><text x="108" y="200" transform="rotate(90 108 200)">河原町通</text>
-<text x="650" y="90">東大路通</text><text x="236" y="160" transform="rotate(90 236 160)" fill="var(--ai)">鴨川</text>
-<text x="428" y="420">花見小路</text><text x="20" y="676">五条通</text><text x="720" y="520" transform="rotate(24 720 520)">二年坂・産寧坂</text>
-<text x="330" y="270">祇園</text><text x="712" y="190">円山公園</text><text x="712" y="400">高台寺</text></g>
-<g font-weight="700" font-size="19" fill="var(--ink)">
-<rect x="648" y="282" width="34" height="8" fill="var(--shu)"/><rect x="652" y="290" width="5" height="20" fill="var(--shu)"/><rect x="673" y="290" width="5" height="20" fill="var(--shu)"/><text x="690" y="306">八坂神社</text>
-<path d="M900 560 l20 -22 l20 22 z" fill="var(--shu)"/><rect x="906" y="560" width="28" height="22" fill="var(--shu)"/><text x="880" y="606">清水寺</text></g>
-<g fill="var(--ink)"><rect x="92" y="292" width="16" height="16" rx="3"/><rect x="242" y="292" width="16" height="16" rx="3"/></g>`;
-$('#umap').innerHTML=`<g transform="translate(-280 0)">${base}<g id="ud"></g></g>`;
-$('#omap').innerHTML=`<defs><radialGradient id="heat"><stop offset="0" stop-color="#d23f2a" stop-opacity=".38"/><stop offset="1" stop-color="#d23f2a" stop-opacity="0"/></radialGradient></defs>${base}<g id="od"></g>`;
+/* --- 地図（Leaflet＋地理院タイル淡色地図）。描画は世界座標の SVG を地図に重ねる --- */
+const BOUNDS=L.latLngBounds([GEO.lat1,GEO.lng0],[GEO.lat0,GEO.lng1]);
+const AREA=L.latLngBounds(P.map(p=>p.ll)).pad(.12);
+function mkMap(el,defs){
+  const map=L.map(el,{minZoom:14,maxZoom:18,zoomSnap:.25,maxBounds:BOUNDS.pad(.2),maxBoundsViscosity:1});
+  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(map);
+  map.attributionControl.setPrefix(false);
+  const svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('viewBox',`0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);svg.setAttribute('preserveAspectRatio','none');
+  svg.innerHTML=`${defs}<g></g>`;
+  L.svgOverlay(svg,BOUNDS,{interactive:false}).addTo(map);
+  return {map,g:svg.lastChild,fit:false};
+}
+// 1画面ピクセルあたりの世界座標単位。マーカーを拡大率によらず同じ見た目の大きさにするのに使う
+const upx=map=>{const a=map.latLngToLayerPoint(BOUNDS.getSouthWest()),b=map.latLngToLayerPoint(BOUNDS.getNorthEast());return W/(b.x-a.x)};
+const U=mkMap($('#umap'),'');
+const O=mkMap($('#omap'),'<defs><radialGradient id="heat"><stop offset="0" stop-color="#d23f2a" stop-opacity=".38"/><stop offset="1" stop-color="#d23f2a" stop-opacity="0"/></radialGradient></defs>');
+U.map.setView(toLL(ME0),16.5);
+O.map.setView(AREA.getCenter(),15.5); // 非表示のときも座標計算できるよう仮の表示位置を入れ、表示時に fitBounds する
+function showMaps(){
+  [U,O].forEach(m=>{if(!m.map.getContainer().offsetWidth)return;m.map.invalidateSize();if(m===O&&!m.fit){m.map.fitBounds(AREA);m.fit=true}});
+}
 
 /* --- ユーティリティ --- */
 const gs=()=>{let u=0,v=0;while(!u)u=Math.random();v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
@@ -228,7 +245,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const man=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 const hm=t=>{const m=Math.floor(t/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const L=()=>T[S.lang];
+const LT=()=>T[S.lang]; // L は Leaflet のグローバルなので使わない
 const pn=i=>P[i].n[S.lang];
 function log(m){S.logs.unshift({t:hm(S.simT),m});S.logs.length=Math.min(S.logs.length,40);drawLog()}
 function drawLog(){$('#log').innerHTML=S.logs.map(l=>`<li><time>${l.t}</time>${esc(l.m)}</li>`).join('')}
@@ -237,7 +254,7 @@ function gen(){
   const w=P.map(p=>p.f[S.preset]);let r=Math.random()*w.reduce((a,b)=>a+b),i=0;
   while(r>w[i]){r-=w[i];i++}
   const p=P[Math.min(i,P.length-1)];
-  S.req.push({id:++S.rid,x:Math.max(10,Math.min(990,p.x+gs()*65)),y:Math.max(10,Math.min(690,p.y+gs()*55)),ty:Math.random()<.5?0:Math.random()<.6?1:2,t:S.simT});
+  S.req.push({id:++S.rid,x:cx(p.x+gs()*65),y:cy(p.y+gs()*55),ty:Math.random()<.5?0:Math.random()<.6?1:2,t:S.simT});
 }
 
 /* --- AI：スコアリングと配車 --- */
@@ -299,7 +316,7 @@ let ac,ht;
 function beep(){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.5);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.5)}catch(e){}}
 function alertFor(t,k){
   if(t.tg==null)return;
-  const l=L(),m=Math.max(1,Math.round(man(t,P[t.tg])*M/250));
+  const l=LT(),m=Math.max(1,Math.round(man(t,P[t.tg])*M/250));
   const a=$('#alert');
   a.innerHTML=`${esc(l.near())}<small>${esc(TN[S.lang][k])}・${t.st==='dwell'?esc(l.stopS(pn(t.tg))):esc(l.nearS(m,pn(t.tg)))}</small>`;
   a.classList.remove('on');void a.offsetWidth;a.classList.add('on');
@@ -308,23 +325,22 @@ function alertFor(t,k){
 }
 
 /* --- 描画 --- */
-const truckSVG=(t,k,sz)=>`<g data-k="t${k}" transform="translate(${t.x.toFixed(1)} ${t.y.toFixed(1)})" style="cursor:pointer">${t.st==='dwell'?`<circle r="${sz*1.6}" fill="${TC[k]}" opacity=".18"/>`:''}<rect x="${-sz}" y="${-sz*.66}" width="${sz*2}" height="${sz*1.32}" rx="5" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><text y="${sz*.3}" text-anchor="middle" fill="#fff" font-size="${sz*.9}" font-weight="900">${k+1}</text></g>`;
-const binSVG=(b,i,sz)=>`<g data-k="b${i}" transform="translate(${b.x} ${b.y})" style="cursor:pointer"><rect x="${-sz/2}" y="${-sz/2}" width="${sz}" height="${sz}" rx="3" fill="var(--ink)" stroke="#fff" stroke-width="2"/><path d="M${-sz/4} ${-sz/5}h${sz/2}M${-sz/6} ${-sz/5}v${sz/2.4}M${sz/6} ${-sz/5}v${sz/2.4}" stroke="#fff" stroke-width="2"/></g>`;
+const at=(p,s)=>`transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${s.toFixed(3)})"`;
+const truckSVG=(t,k,sz,s)=>`<g data-k="t${k}" ${at(t,s)} style="cursor:pointer">${t.st==='dwell'?`<circle r="${sz*1.6}" fill="${TC[k]}" opacity=".18"/>`:''}<rect x="${-sz}" y="${-sz*.66}" width="${sz*2}" height="${sz*1.32}" rx="5" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><text y="${sz*.3}" text-anchor="middle" fill="#fff" font-size="${sz*.9}" font-weight="900">${k+1}</text></g>`;
+const binSVG=(b,i,sz,s)=>`<g data-k="b${i}" ${at(b,s)} style="cursor:pointer"><rect x="${-sz/2}" y="${-sz/2}" width="${sz}" height="${sz}" rx="3" fill="var(--ink)" stroke="#fff" stroke-width="2"/><path d="M${-sz/4} ${-sz/5}h${sz/2}M${-sz/6} ${-sz/5}v${sz/2.4}M${sz/6} ${-sz/5}v${sz/2.4}" stroke="#fff" stroke-width="2"/></g>`;
 function path(t){const pts=[[t.x,t.y]];let c={x:t.x,y:t.y};for(const i of t.route){const p=P[i];pts.push([p.x,c.y],[p.x,p.y]);c=p}return pts.map(p=>p.map(v=>v.toFixed(0)).join(',')).join(' ')}
 
 function drawU(){
-  const vx=Math.max(0,Math.min(440,S.me.x-280));
-  $('#umap g').setAttribute('transform',`translate(${-vx} 0)`);
-  const l=L();let h='';
+  const l=LT(),s=upx(U.map)/1.4;let h='';
   S.tr.forEach((t,k)=>{if(t.tg!=null){const p=P[t.tg],m=Math.max(1,Math.round(man(t,p)*M/250));
-    h+=`<g data-k="p${t.tg}" style="cursor:pointer"><path d="M${p.x} ${p.y} l-11 -26 h22 z" fill="${TC[k]}"/><circle cx="${p.x}" cy="${p.y-30}" r="14" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><rect x="${p.x+16}" y="${p.y-46}" width="${t.st==='dwell'?66:76}" height="26" rx="6" fill="var(--card)" stroke="${TC[k]}"/><text x="${p.x+22}" y="${p.y-27}" font-size="17" font-weight="700" fill="${TC[k]}">${t.st==='dwell'?'停車中':m+l.min}</text></g>`}});
-  BINS.forEach((b,i)=>h+=binSVG(b,i,22));
-  S.req.forEach(q=>{if(!q.my)h+=`<circle cx="${q.x}" cy="${q.y}" r="4" fill="${TYC[q.ty]}" opacity=".5"/>`});
-  S.tr.forEach((t,k)=>h+=truckSVG(t,k,20));
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="${ALERT}" fill="var(--ai)" fill-opacity=".07" stroke="var(--ai)" stroke-dasharray="6 6"/>`;
-  if(S.my)h+=`<g transform="translate(${S.my.x} ${S.my.y})"><path d="M0 0 l-10 -22 a12 12 0 1 1 20 0z" fill="${TYC[S.my.ty]}" stroke="#fff" stroke-width="2"/></g>`;
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="11" fill="var(--ai)" stroke="#fff" stroke-width="4"/>`;
-  $('#ud').innerHTML=h;
+    h+=`<g data-k="p${t.tg}" ${at(p,s)} style="cursor:pointer"><path d="M0 0 l-11 -26 h22 z" fill="${TC[k]}"/><circle cy="-30" r="14" fill="${TC[k]}" stroke="#fff" stroke-width="3"/><rect x="16" y="-46" width="${t.st==='dwell'?66:76}" height="26" rx="6" fill="var(--card)" stroke="${TC[k]}"/><text x="22" y="-27" font-size="17" font-weight="700" fill="${TC[k]}">${t.st==='dwell'?'停車中':m+l.min}</text></g>`}});
+  BINS.forEach((b,i)=>h+=binSVG(b,i,22,s));
+  S.req.forEach(q=>{if(!q.my)h+=`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${(4*s).toFixed(2)}" fill="${TYC[q.ty]}" opacity=".5"/>`});
+  S.tr.forEach((t,k)=>h+=truckSVG(t,k,20,s));
+  h+=`<circle cx="${S.me.x.toFixed(1)}" cy="${S.me.y.toFixed(1)}" r="${ALERT}" fill="var(--ai)" fill-opacity=".07" stroke="var(--ai)" stroke-dasharray="6 6" vector-effect="non-scaling-stroke"/>`;
+  if(S.my)h+=`<g ${at(S.my,s)}><path d="M0 0 l-10 -22 a12 12 0 1 1 20 0z" fill="${TYC[S.my.ty]}" stroke="#fff" stroke-width="2"/></g>`;
+  h+=`<g ${at(S.me,s)}><circle r="11" fill="var(--ai)" stroke="#fff" stroke-width="4"/></g>`;
+  U.g.innerHTML=h;
   const near=S.tr.some(t=>t.st==='dwell'&&dist(S.me,t)<ALERT);
   $('#dump').disabled=!(near&&S.my);
   if(S.my){const k=nearestTo(S.my);if(k!=null){const t=S.tr[k];$('#ust').textContent=l.coming(TN[S.lang][k],Math.max(1,Math.round((man(t,P[t.tg])+man(P[t.tg],S.my))*M/250)))}}
@@ -332,16 +348,16 @@ function drawU(){
 function nearestTo(q){let b=null,bd=1e9;S.tr.forEach((t,k)=>{if(t.tg==null)return;const d=dist(P[t.tg],q);if(d<bd){bd=d;b=k}});return b}
 
 function drawO(){
-  let h='';
-  S.req.forEach(q=>h+=`<circle cx="${q.x}" cy="${q.y}" r="75" fill="url(#heat)"/>`);
-  S.tr.forEach((t,k)=>{if(t.route.length&&t.st!=='dwell')h+=`<polyline points="${path(t)}" fill="none" stroke="${TC[k]}" stroke-width="5" stroke-dasharray="10 8" stroke-linejoin="round" opacity=".85"/>`});
+  const z=upx(O.map)/1.2;let h='';
+  S.req.forEach(q=>h+=`<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="75" fill="url(#heat)"/>`);
+  S.tr.forEach((t,k)=>{if(t.route.length&&t.st!=='dwell')h+=`<polyline points="${path(t)}" fill="none" stroke="${TC[k]}" stroke-width="4" stroke-dasharray="10 8" stroke-linejoin="round" opacity=".85" vector-effect="non-scaling-stroke"/>`});
   const mx=Math.max(1,...S.sc.map(s=>s.s));
-  P.forEach((p,i)=>{const s=S.sc[i],r=10+12*s.s/mx;h+=`<circle cx="${p.x}" cy="${p.y}" r="${r.toFixed(1)}" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/><text x="${p.x}" y="${p.y+6}" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${i+1}</text><text x="${p.x+r+4}" y="${i===2||i===3?p.y+r+18:p.y-8}" font-size="17" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="4">${esc(p.n.ja)}</text>`});
-  S.req.forEach(q=>h+=`<circle cx="${q.x.toFixed(0)}" cy="${q.y.toFixed(0)}" r="${q.my?9:5}" fill="${TYC[q.ty]}" stroke="#fff" stroke-width="1.5"/>`);
-  BINS.forEach((b,i)=>h+=binSVG(b,i,18));
-  S.tr.forEach((t,k)=>h+=truckSVG(t,k,17));
-  h+=`<circle cx="${S.me.x}" cy="${S.me.y}" r="9" fill="var(--ai)" stroke="#fff" stroke-width="3"/>`;
-  $('#od').innerHTML=h;
+  P.forEach((p,i)=>{const s=S.sc[i],r=10+12*s.s/mx;h+=`<g ${at(p,z)}><circle r="${r.toFixed(1)}" fill="var(--card)" stroke="var(--ink)" stroke-width="2.5"/><text y="6" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${i+1}</text><text x="${(r+4).toFixed(1)}" y="${i===1||i===3?(r+14).toFixed(1):-8}" font-size="17" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="4">${esc(p.n.ja)}</text></g>`});
+  S.req.forEach(q=>h+=`<g ${at(q,z)}><circle r="${q.my?9:5}" fill="${TYC[q.ty]}" stroke="#fff" stroke-width="1.5"/></g>`);
+  BINS.forEach((b,i)=>h+=binSVG(b,i,18,z));
+  S.tr.forEach((t,k)=>h+=truckSVG(t,k,17,z));
+  h+=`<g ${at(S.me,z)}><circle r="9" fill="var(--ai)" stroke="#fff" stroke-width="3"/></g>`;
+  O.g.innerHTML=h;
 }
 let rkT=0;
 function drawPanel(){
@@ -354,7 +370,7 @@ function drawPanel(){
 }
 function drawStamps(){$('#stamps').innerHTML=[0,1,2,3,4].map(i=>`<i class="${i<S.stamps%5||(S.stamps&&S.stamps%5===0)?'f':''}"></i>`).join('')}
 function applyLang(){
-  const l=L();$('#u-title').textContent=l.title;$('#hint').textContent=l.hint;$('#stl').textContent=l.stamps;$('#dump').textContent=l.dump;
+  const l=LT();$('#u-title').textContent=l.title;$('#hint').textContent=l.hint;$('#stl').textContent=l.stamps;$('#dump').textContent=l.dump;
   $('#want').textContent=S.my?l.upd:l.want;
   $('#types').innerHTML=l.types.map((t,i)=>`<button data-t="${i}" aria-pressed="${i===S.ty}">${esc(t)}</button>`).join('');
   document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lang));
@@ -368,31 +384,30 @@ $('#want').addEventListener('click',()=>{
   try{ac=ac||new AudioContext()}catch(e){}
   if(S.my){S.my.x=S.me.x;S.my.y=S.me.y;S.my.ty=S.ty}
   else{S.my={id:++S.rid,x:S.me.x,y:S.me.y,ty:S.ty,t:S.simT,my:true};S.req.push(S.my);log('観光客アプリから「捨てたい」登録（'+T.ja.types[S.ty]+'）')}
-  $('#ust').textContent=L().sent;applyLang();ai();
+  $('#ust').textContent=LT().sent;applyLang();ai();
 });
 $('#dump').addEventListener('click',()=>{
   if(!S.my)return;S.req=S.req.filter(q=>q!==S.my);S.waits.push((S.simT-S.my.t)/60);S.col++;S.my=null;S.stamps++;
-  $('#ust').textContent=S.stamps%5===0?L().coupon:L().thx;log('観光客が回収カーにゴミを投入（正しく分別・スタンプ付与）');applyLang();drawStamps();ai();
+  $('#ust').textContent=S.stamps%5===0?LT().coupon:LT().thx;log('観光客が回収カーにゴミを投入（正しく分別・スタンプ付与）');applyLang();drawStamps();ai();
 });
-$('#umap').addEventListener('click',e=>{
-  const k=e.target.closest('[data-k]'),info=$('#info'),l=L();
+U.map.on('click',e=>{
+  const k=e.originalEvent.target.closest('[data-k]'),info=$('#info'),l=LT();
   if(k){const id=k.dataset.k,i=+id.slice(1);let h='';
     if(id[0]==='t'){const t=S.tr[i];h=`<b>${esc(TN[S.lang][i])}</b>（${esc(l.truck)}）<br>${t.tg!=null?esc(l.next)+'：'+esc(pn(t.tg)):''}<br>${esc(l.sort)}`}
     else if(id[0]==='b')h=`<b>${esc(BINS[i].n[S.lang])}</b><br>${esc(l.sort)}`;
     else h=`<b>${esc(pn(i))}</b>（${esc(l.stop)}）<br>${esc(l.sort)}`;
     info.innerHTML=h;info.classList.add('on');return}
   info.classList.remove('on');
-  const svg=$('#umap'),pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
-  const g=pt.matrixTransform($('#umap g').getScreenCTM().inverse());
-  S.me={x:Math.max(10,Math.min(990,g.x)),y:Math.max(10,Math.min(690,g.y))};
+  const g=toW([e.latlng.lat,e.latlng.lng]);
+  S.me={x:cx(g.x),y:cy(g.y)};
 });
 $('#preset').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.preset=+b.dataset.p;document.querySelectorAll('#preset button').forEach(x=>x.setAttribute('aria-pressed',x===b));log('人流プリセットを「'+PN[S.preset]+'」に切替：需要予測を更新');ai()});
 $('#burst').addEventListener('click',()=>{for(let i=0;i<10;i++)gen();log('「捨てたい」リクエストが10件急増');ai()});
 $('#auto').addEventListener('click',e=>{S.auto=!S.auto;e.target.textContent='自動発生：'+(S.auto?'ON':'OFF');e.target.setAttribute('aria-pressed',S.auto)});
-$('#reset').addEventListener('click',()=>{init();applyLang();drawStamps();$('#ust').textContent=''});
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const v=b.id==='tb-u'?'u':'o';$('#main').dataset.v=v;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b))}));
+$('#reset').addEventListener('click',()=>{init();applyLang();drawStamps();$('#ust').textContent='';U.map.panTo(toLL(S.me))});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{const v=b.id==='tb-u'?'u':'o';$('#main').dataset.v=v;document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));showMaps()}));
 
-init();applyLang();drawStamps();
+init();applyLang();drawStamps();showMaps();
 let last=performance.now();
 function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;tick(dt);drawU();drawO();rkT+=dt;if(rkT>.25){rkT=0;drawPanel()}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
