@@ -288,6 +288,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:0}
         </div>
         <div class="psec">
           <div class="ph">回収バス</div>
+          <div class="hint" style="margin:-4px 0 8px">走り出したバスは、いまの目的地に着くまで行き先を変えません（人の分布が変わっても、その先の予定だけ組み直します）。</div>
           <div class="rg" style="margin-top:0"><div class="rl"><span>バスの台数</span><b id="busCountV"></b></div><input type="range" id="busCount" min="1" max="10" value="4"></div>
           <div class="rg"><div class="rl"><span>シミュレーション速度</span><b id="speedV"></b></div><input type="range" id="speed" min="1" max="60" value="20"></div>
           <div class="rg"><div class="rl"><span>バスの積載量</span><b id="capacityV"></b></div><input type="range" id="capacity" min="100" max="600" step="50" value="300"></div>
@@ -972,11 +973,19 @@ function pathTo(src,goal,mark){
   const pts=r.path.map(n=>({x:nodes[n].x,y:nodes[n].y,n}));
   Object.assign(pts[pts.length-1],mark); return pts;
 }
-function buildPath(b){
-  let pts=[], src=busSources(b);
-  b.route=b.route.filter(t=>{ const leg=pathTo(src,t.node,{target:t}); if(!leg) return false; pts=pts.concat(leg); src=[{n:t.node,c:0}]; return true; });
+// keep=true のときは、いま向かっている目的地（route[0]）までの道順をそのまま残し、その先だけ作り直す
+function buildPath(b,keep){
+  let pts=[], src=busSources(b), fixed=[];
+  if(keep){
+    const i=b.path.findIndex(pt=>pt.target===b.route[0]);
+    if(i>=0){ pts=b.path.slice(0,i+1); src=[{n:b.route[0].node,c:0}]; fixed=[b.route[0]]; }
+  }
+  const rest=b.route.slice(fixed.length).filter(t=>{ const leg=pathTo(src,t.node,{target:t}); if(!leg) return false; pts=pts.concat(leg); src=[{n:t.node,c:0}]; return true; });
+  b.route=fixed.concat(rest);
   b.path=pts;
 }
+// 走行中（目的地に向かって移動を始めた）バスかどうか
+const isLocked = b => b.mode!=='return' && b.state==='moving' && b.route[0] && b.path.some(pt=>pt.target===b.route[0]);
 
 /* =========================================================
    バス
@@ -999,21 +1008,29 @@ function setBusCount(n,initial){
 const tag = b => `<b style="background:${b.color};color:#fff;padding:0 5px">${b.id}号車</b>`;
 function planAll(reason){
   const T=buildTargets(), act=buses.filter(b=>b.mode!=='return'), claimed=new Set(), old={};
-  act.forEach(b=>{ old[b.id]=b.route[0]&&b.route[0].id; b.route=[]; b._p={x:b.x,y:b.y}; });
-  for(let k=0;k<3;k++) for(const b of act){ const t=pickBest(T,b._p,claimed); if(t){ claimed.add(t.id); b.route.push(t); b._p=nodes[t.node]; } }
+  // 走行中のバスは、いまの目的地に着くまで行き先を変えない（その先の予定だけ組み直す）
+  act.forEach(b=>{
+    old[b.id]=b.route[0]&&b.route[0].id;
+    b._lock=isLocked(b);
+    if(b._lock){ b.route=[b.route[0]]; claimed.add(b.route[0].id); b._p=nodes[b.route[0].node]; }
+    else { b.route=[]; b._p={x:b.x,y:b.y}; }
+  });
+  for(let k=0;k<3;k++) for(const b of act){ if(b.route.length>k) continue; const t=pickBest(T,b._p,claimed); if(t){ claimed.add(t.id); b.route.push(t); b._p=nodes[t.node]; } }
   act.forEach(b=>{
     if(!b.route.length) b.route.push(patrolTarget());
-    buildPath(b);
+    buildPath(b,b._lock);
     if(reason && b.route[0] && old[b.id]!==b.route[0].id) log(`${tag(b)} ルート変更 → ${b.route.map(t=>t.name).join(' → ')}`);
   });
 }
 function replanOne(b){
   const T=buildTargets(), claimed=new Set();
   buses.forEach(o=>{ if(o!==b) o.route.forEach(t=>claimed.add(t.id)); });
-  b.route=[]; let pos={x:b.x,y:b.y};
-  for(let k=0;k<3;k++){ const t=pickBest(T,pos,claimed); if(!t) break; claimed.add(t.id); b.route.push(t); pos=nodes[t.node]; }
+  const lock=isLocked(b);
+  b.route = lock ? [b.route[0]] : []; let pos = lock ? nodes[b.route[0].node] : {x:b.x,y:b.y};
+  if(lock) claimed.add(b.route[0].id);
+  while(b.route.length<3){ const t=pickBest(T,pos,claimed); if(!t) break; claimed.add(t.id); b.route.push(t); pos=nodes[t.node]; }
   if(!b.route.length) b.route.push(patrolTarget());
-  buildPath(b);
+  buildPath(b,lock);
 }
 function goDepot(b){
   b.mode='return'; b.route=[];
